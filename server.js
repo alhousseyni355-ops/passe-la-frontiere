@@ -51,7 +51,8 @@ function broadcast(room, msg) {
 
 function openRoom(name) {
   const options = {};
-  if (process.env.EULER_API_KEY) options.apiKey = process.env.EULER_API_KEY;
+  const key = String(process.env.EULER_API_KEY || '').trim().replace(/^["'`]+|["'`]+$/g, '').replace(/\s+/g, '');
+  if (key) options.apiKey = key;
   const conn = new TikTokLiveConnection(name, options);
   const room = { conn, clients: new Set(), state: 'connexion' };
   rooms.set(name, room);
@@ -110,4 +111,8 @@ wss.on('connection', (ws, req) => {
   });
 });
 
-server.listen(PORT, () => console.log(`Jeu prêt : http://localhost:${PORT}`));
+server.listen(PORT, () => {
+  console.log(`Jeu prêt : http://localhost:${PORT}`);
+  const k = String(process.env.EULER_API_KEY || '').trim();
+  console.log(k ? `Clé Euler trouvée : ${k.length} caractères, commence par ${k.slice(0, 4)}…` : 'Pas de clé EULER_API_KEY');
+});
