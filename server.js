@@ -33,6 +33,9 @@ const server = http.createServer((req, res) => {
 
 // Une connexion TikTok par pseudo, partagée par tous les écrans ouverts.
 const rooms = new Map(); // pseudo -> { conn, clients:Set, state }
+// Après un échec, on attend avant de réessayer : chaque essai compte dans la limite horaire de connexions.
+const cooldown = new Map(); // pseudo -> { until, msg }
+const minutes = ms => Math.max(1, Math.ceil(ms / 60000));
 
 function userOf(u) {
   return {
@@ -74,7 +77,13 @@ function openRoom(name) {
     .then(s => status('connecte', `Connecté au live de @${name}`))
     .catch(e => {
       const m = String((e && e.message) || e);
-      status('erreur', /offline|not.*live|UserOffline/i.test(m) ? `@${name} n'est pas en live. Lance ton live d'abord.` : `Connexion impossible : ${m.slice(0, 160)}`);
+      const offline = /offline|not.*live|UserOffline/i.test(m), limited = /rate.?limit|too many/i.test(m);
+      const wait = offline ? 30e3 : limited ? 20 * 60e3 : 2 * 60e3;
+      const msg = offline ? `@${name} n'est pas en live. Lance ton live d'abord.`
+        : limited ? `Trop d'essais de connexion cette heure (limite du service qui lit TikTok). Ajoute une clé EULER_API_KEY sur Render pour l'enlever.`
+        : `Connexion impossible : ${m.slice(0, 160)}`;
+      cooldown.set(name, { until: Date.now() + wait, msg });
+      room.state = 'erreur'; broadcast(room, { type: 'status', state: 'erreur', msg, retryIn: wait / 1000 }); console.log(`[${name}] erreur ${m}`);
       rooms.delete(name);
     });
   return room;
@@ -84,6 +93,12 @@ const wss = new WebSocketServer({ server, path: '/ws' });
 wss.on('connection', (ws, req) => {
   const name = (new URL(req.url, 'http://x').searchParams.get('user') || '').replace(/^@/, '').trim().toLowerCase();
   if (!/^[\w.]{2,30}$/.test(name)) { ws.send(JSON.stringify({ type: 'status', state: 'erreur', msg: 'Pseudo TikTok invalide' })); return ws.close(); }
+  const cd = cooldown.get(name);
+  if (!rooms.get(name) && cd && cd.until > Date.now()) {
+    const left = cd.until - Date.now();
+    ws.send(JSON.stringify({ type: 'status', state: 'erreur', msg: `${cd.msg} Nouvel essai dans ${left < 60e3 ? Math.ceil(left / 1000) + ' s' : minutes(left) + ' min'}.`, retryIn: Math.ceil(left / 1000) + 1 }));
+    return ws.close();
+  }
   const room = rooms.get(name) || openRoom(name);
   room.clients.add(ws);
   ws.send(JSON.stringify({ type: 'status', state: room.state, msg: room.state === 'connecte' ? `Connecté au live de @${name}` : `Connexion au live de @${name}…` }));

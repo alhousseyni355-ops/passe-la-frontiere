@@ -112,7 +112,7 @@ summary{cursor:pointer;font-weight:700;min-height:32px}
     <div class="row"><input type="text" id="user" placeholder="ex. tonpseudo" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn" id="connect">Connecter</button></div>
     <p id="status">Pas connecté. Lance ton live, puis connecte-toi.</p>
     <label class="tg"><input type="checkbox" id="demo"> Mode démo (faux spectateurs)</label>
-    <label class="tg"><input type="checkbox" id="auto"> Gendarme automatique (décide seul après 5 s)</label>
+    <label class="tg"><input type="checkbox" id="auto"> Gendarme automatique (décide seul après le message)</label>
     <label class="tg"><input type="checkbox" id="btns" checked> Afficher les boutons Accepter / Refuser</label>
     <label class="tg"><input type="checkbox" id="voice" checked> Lire les messages et les décisions à voix haute</label>
     <label class="f" for="motifs">Tes motifs de refus (un par ligne)</label>
@@ -618,7 +618,7 @@ function connect() {
       if (d.state === 'connecte' && cfg.demo) { cfg.demo = false; $('demo').checked = false; saveCfg(); apply(); }
       if (d.state === 'erreur' || d.state === 'fini' || d.state === 'deconnecte') {
         wantWs = false; try { ws.close(); } catch {}
-        if (!/invalide/i.test(d.msg || '')) { $('status').textContent += ' Nouvel essai dans 10 s.'; clearTimeout(retryTimer); retryTimer = setTimeout(connect, 10000); }
+        if (!/invalide/i.test(d.msg || '')) { const w = Math.max(10, d.retryIn || 30); if (!/Nouvel essai/.test(d.msg || '')) $('status').textContent += ` Nouvel essai dans ${w < 60 ? w + ' s' : Math.ceil(w / 60) + ' min'}.`; clearTimeout(retryTimer); retryTimer = setTimeout(connect, w * 1000); }
       }
     }
     else if (d.type === 'chat') onChat(d.user, d.nick, d.text);
