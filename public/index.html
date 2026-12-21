@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Passe la frontière</title>
+<meta name="claude:search" content="Jeu 3D interactif pour live TikTok : chaque commentaire fait entrer un personnage dans la file d'un poste frontière, et le gendarme accepte ou refuse son passage. Les cadeaux donnent un coupe-file ou un passage VIP. Décor de poste frontière en plein soleil avec barrière rouge et blanche, file d'attente et boutons Accepter / Refuser, avec un mode démo.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--ok:#1fbf5c;--no:#e5383b;--gold:#ffc83d;--navy:#14213d;--ink:#14213d}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#8fd0f5;font:16px/1.4 Inter,system-ui,sans-serif;color:var(--ink);-webkit-user-select:none;user-select:none;touch-action:manipulation}
+#stage{position:fixed;inset:0;z-index:0}
+#stage canvas{display:block;width:100%;height:100%}
+.big{font-family:Anton,Impact,sans-serif;color:#fff;letter-spacing:.5px;-webkit-text-stroke:2px var(--navy);paint-order:stroke fill;text-shadow:0 4px 0 rgba(20,33,61,.35)}
+#top{position:fixed;top:max(10px,env(safe-area-inset-top));left:0;right:0;text-align:center;pointer-events:none;padding:0 10px}
+#top h1{margin:0;font-size:clamp(34px,9vw,58px);line-height:1.02;font-weight:400}
+#rules{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:8px}
+#rules span{background:var(--navy);color:#fff;border-radius:99px;padding:5px 11px;font-weight:800;font-size:clamp(13px,3.4vw,16px)}
+#rules span b{color:var(--gold)}
+#sub{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-top:10px;text-align:left}
+#stats{display:grid;gap:6px;flex:none}
+#stats div{background:rgba(255,255,255,.92);border-radius:12px;padding:4px 10px;font-weight:800;font-size:13px;box-shadow:0 2px 0 rgba(20,33,61,.25)}
+#stats b{font-size:17px;margin-left:4px}
+#sOk b{color:var(--ok)}#sNo b{color:var(--no)}
+#bubble{position:fixed;left:0;top:0;transform:translate(-50%,-100%);max-width:min(78vw,340px);background:#fff;border-radius:18px;padding:10px 14px 12px;box-shadow:0 5px 0 rgba(20,33,61,.3);pointer-events:none;opacity:0;transition:opacity .2s}
+#bubble.on{opacity:1}
+#bubble:after{content:"";position:absolute;left:50%;bottom:-12px;margin-left:-12px;border:12px solid transparent;border-bottom:0;border-top-color:#fff}
+#bName{font-weight:800;color:#0a7cc4;font-size:15px}
+#bubble.vip #bName{color:#b07800}
+#bText{font-weight:700;font-size:clamp(17px,4.6vw,21px);line-height:1.2;overflow-wrap:anywhere}
+#stamp{position:fixed;left:50%;top:44%;transform:translate(-50%,-50%) rotate(-10deg) scale(.4);opacity:0;pointer-events:none;font-size:clamp(56px,17vw,110px);padding:0 22px;border:8px solid currentColor;border-radius:18px;-webkit-text-stroke:0;text-shadow:none;background:rgba(255,255,255,.85);white-space:nowrap}
+#stamp.show{animation:stamp 1.1s ease-out forwards}
+#verdict{z-index:4;position:fixed;left:50%;top:58%;transform:translateX(-50%);width:min(88vw,420px);background:var(--navy);color:#fff;border-radius:18px;padding:10px 16px 12px;box-shadow:0 5px 0 rgba(0,0,0,.25);pointer-events:none;opacity:0;transition:opacity .25s}
+#verdict.on{opacity:1}
+#verdict small{display:block;font-weight:800;color:var(--gold);font-size:14px}
+#verdict div{font-weight:800;font-size:clamp(18px,4.8vw,22px);line-height:1.2}
+#verdict.no{border:4px solid var(--no)}#verdict.ok{border:4px solid var(--ok)}
+#unlock{z-index:6;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:var(--gold);color:var(--navy);font-weight:800;font-size:20px;border-radius:99px;padding:0 26px;min-height:60px;box-shadow:0 6px 0 rgba(20,33,61,.45);display:none}
+#unlock.on{display:block}
+textarea{width:100%;font:inherit;font-size:16px;padding:10px 12px;border:2px solid #c9d3e3;border-radius:12px;min-height:150px;resize:vertical}
+@keyframes stamp{0%{opacity:0;transform:translate(-50%,-50%) rotate(-10deg) scale(2.2)}18%{opacity:1;transform:translate(-50%,-50%) rotate(-10deg) scale(.95)}26%{transform:translate(-50%,-50%) rotate(-10deg) scale(1)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%) rotate(-10deg) scale(1)}}
+#feed{display:grid;gap:6px;justify-items:end;max-width:60vw}
+#feed div{background:var(--gold);color:var(--navy);font-weight:800;font-size:14px;border-radius:12px;padding:6px 11px;box-shadow:0 2px 0 rgba(20,33,61,.3);animation:pop .3s ease-out;overflow-wrap:anywhere}
+#feed div.f{background:#fff}
+@keyframes pop{from{transform:translateX(30px);opacity:0}}
+#controls{position:fixed;left:0;right:0;bottom:max(14px,env(safe-area-inset-bottom));display:flex;gap:12px;justify-content:center;align-items:center;padding:0 12px}
+#controls.hide .act{display:none}
+button{font:inherit;cursor:pointer;border:0}
+.act{flex:1;max-width:220px;min-height:64px;border-radius:18px;font-family:Anton,Impact,sans-serif;font-size:clamp(21px,6vw,28px);letter-spacing:.5px;color:#fff;box-shadow:0 6px 0 rgba(20,33,61,.45);transition:transform .08s}
+.act:active{transform:translateY(4px);box-shadow:0 2px 0 rgba(20,33,61,.45)}
+#bNo{background:var(--no)}#bOk{background:var(--ok)}
+#gear{width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.92);box-shadow:0 4px 0 rgba(20,33,61,.3);display:grid;place-items:center}
+#gear svg{width:26px;height:26px}
+button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+#panel{z-index:10;position:fixed;inset:0;background:rgba(20,33,61,.55);display:none;align-items:center;justify-content:center;padding:16px}
+#panel.open{display:flex}
+#card{background:#fff;border-radius:20px;padding:20px;width:min(420px,100%);max-height:90vh;overflow:auto;-webkit-user-select:text;user-select:text}
+#card h2{margin:0 0 12px;font-family:Anton,Impact,sans-serif;font-weight:400;font-size:30px;line-height:1.05}
+label.f{display:block;font-weight:700;margin:12px 0 6px}
+.row{display:flex;gap:8px}
+input[type=text]{flex:1;font:inherit;font-size:16px;padding:11px 12px;border:2px solid #c9d3e3;border-radius:12px;min-height:46px}
+.btn{background:var(--navy);color:#fff;border-radius:12px;padding:0 16px;font-weight:800;min-height:46px}
+#status{margin:8px 0 0;font-size:14px;font-weight:700;color:#55607a}
+#status.ok{color:#11833d}#status.err{color:var(--no)}
+.tg{display:flex;align-items:center;gap:10px;margin:10px 0;font-weight:700;min-height:44px}
+.tg input{width:24px;height:24px;accent-color:var(--navy)}
+.note{font-size:14px;color:#55607a;margin:12px 0 0}
+details{margin-top:10px;font-size:14px}
+summary{cursor:pointer;font-weight:700;min-height:32px}
+#close{width:100%;margin-top:14px;background:var(--ok)}
+#loading{position:fixed;inset:0;display:grid;place-items:center;font-weight:800;color:var(--navy)}
+@media(prefers-reduced-motion:reduce){#stamp.show{animation-duration:.01s;opacity:1}#feed div{animation:none}}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<p id="loading">Chargement du poste frontière…</p>
+
+<header id="top">
+  <h1 class="big">PASSE LA FRONTIÈRE</h1>
+  <div id="rules"><span>Commente = tu entres dans la file</span><span>Cadeau = <b>coupe-file</b></span></div>
+  <div id="sub">
+<aside id="stats">
+  <div id="sOk">Acceptés <b id="nOk">0</b></div>
+  <div id="sNo">Refusés <b id="nNo">0</b></div>
+  <div>En file <b id="nQ">0</b></div>
+  <div>Likes <b id="nL">0</b></div>
+</aside>
+<div id="feed"></div>
+  </div>
+</header>
+<div id="bubble"><div id="bName"></div><div id="bText"></div></div>
+<div id="stamp" class="big"></div>
+<div id="verdict"><small>LE GENDARME</small><div id="vText"></div></div>
+<button id="unlock">Activer la voix</button>
+
+<nav id="controls">
+  <button class="act" id="bNo" aria-label="Refuser (touche R)">REFUSER</button>
+  <button id="gear" aria-label="Réglages"><svg viewBox="0 0 24 24" fill="none" stroke="#14213d" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></button>
+  <button class="act" id="bOk" aria-label="Accepter (touche A)">ACCEPTER</button>
+</nav>
+
+<div id="panel" role="dialog" aria-modal="true" aria-labelledby="pTitle">
+  <div id="card">
+    <h2 id="pTitle">Réglages du live</h2>
+    <label class="f" for="user">Ton pseudo TikTok</label>
+    <div class="row"><input type="text" id="user" placeholder="ex. tonpseudo" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn" id="connect">Connecter</button></div>
+    <p id="status">Pas connecté. Lance ton live, puis connecte-toi.</p>
+    <label class="tg"><input type="checkbox" id="demo"> Mode démo (faux spectateurs)</label>
+    <label class="tg"><input type="checkbox" id="auto"> Gendarme automatique (décide seul après 5 s)</label>
+    <label class="tg"><input type="checkbox" id="btns" checked> Afficher les boutons Accepter / Refuser</label>
+    <label class="tg"><input type="checkbox" id="voice" checked> Lire les messages et les décisions à voix haute</label>
+    <label class="f" for="motifs">Tes motifs de refus (un par ligne)</label>
+    <textarea id="motifs" spellcheck="false"></textarea>
+    <p class="note">Le gendarme choisit d'abord un motif qui colle au message (poulets, papiers, mariage…), sinon il en prend un au hasard dans ta liste.</p>
+    <details><summary>Adresse du serveur (avancé)</summary>
+      <p class="note">Laisse vide si cette page est ouverte depuis ton serveur. Sinon, mets son adresse, par exemple https://mon-jeu.onrender.com</p>
+      <input type="text" id="server" placeholder="https://…" autocomplete="off" autocapitalize="off" spellcheck="false">
+    </details>
+    <p class="note">Clavier : <b>A</b> = accepter, <b>R</b> = refuser. Un cadeau fait passer en coupe-file ; 100 pièces ou plus = passage VIP immédiat.</p>
+    <button class="btn" id="close">Fermer</button>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+{
+const $ = id => document.getElementById(id);
+
+/* ---------- Réglages ---------- */
+const store = { get(){ try{ return JSON.parse(localStorage.getItem('frontiere')||'{}') }catch{ return {} } }, set(v){ try{ localStorage.setItem('frontiere',JSON.stringify(v)) }catch{} } };
+const qs = new URLSearchParams(location.search);
+const saved = store.get();
+const cfg = {
+  user: qs.get('user') || saved.user || '',
+  server: qs.get('server') || saved.server || '',
+  demo: qs.has('demo') ? qs.get('demo') !== '0' : (saved.demo ?? !qs.get('user')),
+  auto: qs.has('auto') ? qs.get('auto') !== '0' : (saved.auto ?? false),
+  btns: qs.has('btns') ? qs.get('btns') !== '0' : (saved.btns ?? true),
+  voice: qs.has('voice') ? qs.get('voice') !== '0' : (saved.voice ?? true),
+  motifs: saved.motifs || '',
+};
+const saveCfg = () => store.set(cfg);
+window.claude?.hot?.snapshot?.(() => cfg);
+
+/* ---------- Scène ---------- */
+const stage = $('stage');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+stage.appendChild(renderer.domElement);
+$('loading').remove();
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#8fd0f5');
+scene.fog = new THREE.Fog('#bfe3f5', 30, 70);
+const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 200);
+
+scene.add(new THREE.HemisphereLight('#dff3ff', '#d9a066', 1.25));
+const sun = new THREE.DirectionalLight('#fff3dc', 2.2);
+sun.position.set(-8, 16, 10);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 50 });
+sun.shadow.bias = -0.0005;
+scene.add(sun);
+
+const mat = c => new THREE.MeshStandardMaterial({ color: c, roughness: .85 });
+const M = {};
+const m = c => M[c] || (M[c] = mat(c));
+function box(w, h, d, c, x, y, z, parent = scene) {
+  const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m(c));
+  o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; parent.add(o); return o;
+}
+function cyl(rt, rb, h, c, x, y, z, parent = scene, seg = 16) {
+  const o = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), m(c));
+  o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; parent.add(o); return o;
+}
+function textCanvas(lines, { bg = '#fff', fg = '#14213d', font = 'Anton', size = 90, pad = 30, w, radius = 24, stroke } = {}) {
+  const c = document.createElement('canvas'), g = c.getContext('2d');
+  g.font = `${size}px ${font}, Impact, sans-serif`;
+  const tw = w || Math.max(...lines.map(l => g.measureText(l).width)) + pad * 2;
+  c.width = tw; c.height = lines.length * size * 1.15 + pad * 1.4;
+  g.fillStyle = bg; g.beginPath(); g.roundRect(0, 0, c.width, c.height, radius); g.fill();
+  g.font = `${size}px ${font}, Impact, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  lines.forEach((l, i) => {
+    const y = pad * .7 + size * 1.15 * (i + .5);
+    if (stroke) { g.lineWidth = size * .14; g.strokeStyle = stroke; g.strokeText(l, c.width / 2, y); }
+    g.fillStyle = fg; g.fillText(l, c.width / 2, y);
+  });
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return { t, ar: c.width / c.height };
+}
+function sign(lines, opts, h, x, y, z, ry = 0) {
+  const { t, ar } = textCanvas(lines, opts);
+  const o = new THREE.Mesh(new THREE.PlaneGeometry(h * ar, h), new THREE.MeshBasicMaterial({ map: t, transparent: true }));
+  o.position.set(x, y, z); o.rotation.y = ry; scene.add(o); return o;
+}
+function label(text, { bg = 'rgba(20,33,61,.85)', fg = '#fff', h = .4 } = {}) {
+  const { t, ar } = textCanvas([text], { bg, fg, font: 'Inter', size: 54, pad: 22, radius: 40 });
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false }));
+  s.scale.set(h * ar, h, 1); s.renderOrder = 10; return s;
+}
+
+/* Sol, route, frontière */
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(160, 160), m('#e6c38a'));
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+const road = new THREE.Mesh(new THREE.PlaneGeometry(90, 3.4), m('#5d5853'));
+road.rotation.x = -Math.PI / 2; road.position.set(10, .01, .1); road.receiveShadow = true; scene.add(road);
+for (let x = -30; x < 50; x += 2.2) if (x < -1.5 || x > 1.5) box(1.1, .02, .1, '#f4efe4', x, .02, .1);
+box(.25, .03, 3.4, '#f4efe4', -.9, .025, .1); // ligne d'arrêt
+// clôture de la frontière, sauf sur la route
+for (const [a, b] of [[-26, -2.2], [2.4, 5]]) {
+  for (let z = a; z <= b; z += 1.6) cyl(.06, .06, 1.4, '#7b7f86', -.4, .7, z, scene, 6);
+  for (const y of [.55, 1.05, 1.35]) box(.04, .04, b - a, '#9aa0a8', -.4, y, (a + b) / 2);
+}
+
+/* Poste frontière : auvent sur la route + guérite */
+const navy = '#1d3461', white = '#f5f3ee';
+const CX = -1.3;
+for (const z of [-2.6, 2.2]) box(.45, 4.2, .45, white, CX, 2.1, z);
+box(3.2, .5, 5.8, white, CX, 4.45, -.2);
+box(3.3, .14, 5.9, navy, CX, 4.15, -.2);
+sign(['POSTE FRONTIÈRE'], { bg: navy, fg: '#fff', size: 100, pad: 40 }, .62, CX, 4.45, 2.72);
+sign(['POSTE FRONTIÈRE'], { bg: navy, fg: '#fff', size: 100, pad: 40 }, .62, CX + 1.63, 4.45, -.2, Math.PI / 2);
+// guérite
+const booth = new THREE.Group(); booth.position.set(1.0, 0, -3.1); scene.add(booth);
+box(2.6, 2.9, .2, white, 0, 1.45, -.9, booth);
+box(.2, 2.9, 1.9, white, -1.2, 1.45, 0, booth);
+box(.2, 2.9, 1.9, white, 1.2, 1.45, 0, booth);
+box(2.8, .2, 2.1, navy, 0, 2.95, 0, booth);
+box(2.6, 1.1, .3, navy, 0, .55, .85, booth);   // comptoir
+box(2.7, .1, .5, '#c9a46a', 0, 1.15, .85, booth); // plateau
+box(.5, .03, .35, '#fff', -.5, 1.21, .85, booth); // passeport ouvert
+box(.24, .03, .34, '#2e6fb8', -.72, 1.215, .85, booth);
+booth.add(sign(['DOUANE · POLICE'], { bg: '#ffc83d', fg: navy, size: 80, pad: 30 }, .34, 0, 2.55, 1.06));
+// barrière
+const barrier = new THREE.Group(); barrier.position.set(-.2, 1.05, -1.75); scene.add(barrier);
+box(.4, 1.05, .4, '#3a3f47', -.2, .52, -1.75);
+cyl(.2, .2, .3, '#3a3f47', 0, 0, 0, barrier).rotation.x = Math.PI / 2;
+{
+  const c = document.createElement('canvas'); c.width = 256; c.height = 16; const g = c.getContext('2d');
+  for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#fff' : '#e5383b'; g.fillRect(i * 32, 0, 32, 16); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const pole = new THREE.Mesh(new THREE.BoxGeometry(.14, .14, 3.9), [m('#e5383b'), m('#e5383b'), new THREE.MeshStandardMaterial({ map: t }), new THREE.MeshStandardMaterial({ map: t }), m('#e5383b'), m('#e5383b')]);
+  pole.position.z = 2.05; pole.castShadow = true;
+  const tex2 = t.clone(); tex2.center.set(.5, .5); tex2.rotation = Math.PI / 2; tex2.needsUpdate = true;
+  const side = new THREE.MeshStandardMaterial({ map: t }), topm = new THREE.MeshStandardMaterial({ map: tex2 });
+  pole.material = [side, side, topm, topm, m('#e5383b'), m('#e5383b')];
+  barrier.add(pole);
+}
+// panneau de bienvenue de l'autre côté
+cyl(.07, .07, 2.2, '#7b7f86', -3.2, 1.1, 2.6, scene, 8); cyl(.07, .07, 2.2, '#7b7f86', -5.4, 1.1, 2.6, scene, 8);
+sign(['BIENVENUE'], { bg: '#1fbf5c', fg: '#fff', size: 100, pad: 36 }, .8, -4.3, 2.0, 2.65, .5);
+// plots et cônes
+for (const x of [2.2, 4.4, 6.6]) { const c = cyl(.02, .2, .5, '#ff7a1a', x, .25, 1.85, scene, 12); }
+
+/* Décor : maisons, arbres */
+const houseCols = ['#e8a87c', '#d98559', '#f0c987', '#e9d8b8', '#c96f4a', '#f2b880'];
+function house(x, z, w, h, d) {
+  const c = houseCols[Math.abs(Math.round(x * 7 + z * 3)) % houseCols.length];
+  box(w, h, d, c, x, h / 2, z);
+  box(w + .2, .25, d + .2, '#fff4e0', x, h + .12, z);
+  for (let i = -w / 2 + .7; i < w / 2 - .3; i += 1.3) box(.55, .7, .05, '#3d5a80', x + i, h * .6, z + d / 2 + .01);
+  box(.8, 1.4, .05, '#7a4a2a', x + w / 2 - .7, .7, z + d / 2 + .01);
+}
+[[8, -7, 4, 3, 3], [13, -8, 5, 4, 3], [19, -7, 4, 3, 3], [25, -9, 6, 5, 4],
+ [-8, -7, 5, 3.4, 3], [-15, -8, 6, 4.4, 4], [-22, -7, 4, 3, 3], [-9, 8, 4, 2.8, 3], [-17, 9, 5, 3.6, 3], [30, -6, 4, 3, 3]].forEach(a => house(...a));
+function tree(x, z, s = 1) {
+  cyl(.12 * s, .18 * s, 2.2 * s, '#7a5230', x, 1.1 * s, z, scene, 8);
+  const top = new THREE.Mesh(new THREE.SphereGeometry(1.3 * s, 14, 10), m('#5f9e3a'));
+  top.scale.y = .38; top.position.set(x, 2.35 * s, z); top.castShadow = true; scene.add(top);
+}
+[[4, -4.5, .9], [10, -4, 1], [17, -4.2, 1.1], [23, -4.5, .9], [-5, -4.2, 1], [-11, -4.5, 1.1], [-3, 4.8, .8], [-12, 5, 1]].forEach(a => tree(...a));
+
+/* ---------- Personnages ---------- */
+const skins = ['#5a3a22', '#7b4a2c', '#9c6440', '#c68a5c', '#e3b48c', '#f1cfae', '#3f2a1c'];
+const shirts = ['#e5383b', '#1fbf5c', '#ffc83d', '#3a86ff', '#ff6fb5', '#8b5cf6', '#ff8c1a', '#17c3b2', '#ffffff', '#2b2d42'];
+const pants = ['#2b2d42', '#3d5a80', '#5c4033', '#1d3461', '#6b705c'];
+const hairs = ['#1b1b1b', '#3b2416', '#6b3e1f', '#c49a5a'];
+const rnd = a => a[Math.floor(Math.random() * a.length)];
+
+function makeBody({ shirt, skin, pant, hat, kepi } = {}) {
+  const g = new THREE.Group();
+  const legs = [-.13, .13].map(x => { const p = new THREE.Group(); p.position.set(x, .62, 0); g.add(p); box(.2, .62, .22, pant, 0, -.31, 0, p); box(.22, .1, .3, '#2b2b2b', 0, -.6, .04, p); return p; });
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(.3, .4, 6, 14), m(shirt)); torso.position.y = 1.0; torso.castShadow = true; g.add(torso);
+  const arms = [-.38, .38].map(x => { const p = new THREE.Group(); p.position.set(x, 1.22, 0); g.add(p); const a = new THREE.Mesh(new THREE.CapsuleGeometry(.09, .4, 4, 8), m(shirt)); a.position.y = -.26; a.castShadow = true; p.add(a); const h = new THREE.Mesh(new THREE.SphereGeometry(.09, 10, 8), m(skin)); h.position.y = -.52; p.add(h); return p; });
+  const head = new THREE.Group(); head.position.y = 1.68; g.add(head);
+  const sk = new THREE.Mesh(new THREE.SphereGeometry(.3, 20, 16), m(skin)); sk.castShadow = true; head.add(sk);
+  for (const x of [-.1, .1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(.045, 10, 8), m('#111')); e.position.set(x, .03, .27); head.add(e); }
+  const mouth = box(.12, .025, .02, '#5b1d1d', 0, -.11, .29, head); mouth.castShadow = false;
+  if (kepi) {
+    cyl(.27, .3, .26, navy, 0, .27, 0, head); cyl(.28, .28, .07, '#ffc83d', 0, .17, 0, head);
+    const visor = box(.36, .03, .2, '#111', 0, .16, .3, head); visor.rotation.x = .2;
+    box(.22, .06, .04, '#2a1a10', 0, -.05, .3, head); // moustache
+  } else if (hat === 'cap') {
+    const c = new THREE.Mesh(new THREE.SphereGeometry(.31, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), m(rnd(shirts))); c.position.y = .04; head.add(c);
+    box(.3, .03, .22, c.material.color.getStyle(), 0, .06, .3, head);
+  } else if (hat === 'wrap') {
+    const w = new THREE.Mesh(new THREE.TorusGeometry(.24, .1, 8, 18), m(rnd(['#3a86ff', '#ffffff', '#ffc83d', '#8b5cf6']))); w.rotation.x = Math.PI / 2; w.position.y = .16; head.add(w);
+    const t = new THREE.Mesh(new THREE.SphereGeometry(.24, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), w.material); t.position.y = .16; head.add(t);
+  } else if (hat === 'hair') {
+    const h = new THREE.Mesh(new THREE.SphereGeometry(.315, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2.4), m(rnd(hairs))); h.position.set(0, .03, -.02); head.add(h);
+  } else if (hat === 'buns') {
+    const c = rnd(hairs); const h = new THREE.Mesh(new THREE.SphereGeometry(.315, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2.2), m(c)); h.position.y = .03; head.add(h);
+    const b = new THREE.Mesh(new THREE.SphereGeometry(.16, 12, 10), m(c)); b.position.set(0, .3, -.12); head.add(b);
+  }
+  return { g, legs, arms, head, torso };
+}
+
+/* Gendarme */
+const gend = makeBody({ shirt: navy, skin: '#8a5a38', pant: navy, kepi: true });
+gend.g.position.set(1.0, 0, -2.75); gend.g.rotation.y = .45; gend.g.scale.setScalar(1.08); scene.add(gend.g);
+const stampTool = new THREE.Group(); cyl(.05, .05, .22, '#7a4a2a', 0, 0, 0, stampTool); cyl(.11, .11, .07, '#c0392b', 0, -.14, 0, stampTool);
+stampTool.position.set(0, -.62, .05); gend.arms[1].add(stampTool);
+const gLabel = label('GENDARME', { bg: navy, h: .3 }); gLabel.position.set(1.0, 2.75, -2.6); scene.add(gLabel);
+
+/* Spectateurs */
+const people = []; // tous les personnages vivants
+const queue = [];  // ceux qui attendent, dans l'ordre
+const LANE_Z = .15;
+const slotPos = i => new THREE.Vector3(.85 + i * 1.2, 0, LANE_Z);
+
+class Person {
+  constructor(user, nick, text) {
+    this.user = user; this.nick = nick; this.text = text;
+    this.b = makeBody({ shirt: rnd(shirts), skin: rnd(skins), pant: rnd(pants), hat: rnd(['cap', 'wrap', 'hair', 'hair', 'buns', 'none']) });
+    this.g = this.b.g; this.g.position.set(17 + Math.random() * 2, 0, LANE_Z + .45); this.g.rotation.y = -Math.PI / 2;
+    scene.add(this.g);
+    this.tag = label('@' + nick.slice(0, 18)); this.tag.position.y = 2.35; this.g.add(this.tag);
+    this.state = 'queue'; this.pitch = .8 + Math.random() * .6; this.walk = Math.random() * 6; this.vip = false; this.cut = false; this.since = 0;
+    people.push(this);
+  }
+  setGold(kind) {
+    this.g.remove(this.tag);
+    this.tag = label((kind === 'vip' ? 'VIP  @' : 'COUPE-FILE  @') + this.nick.slice(0, 16), { bg: '#ffc83d', fg: navy });
+    this.tag.position.y = 2.35; this.g.add(this.tag);
+    if (!this.halo) { this.halo = new THREE.Mesh(new THREE.TorusGeometry(.42, .05, 8, 24), new THREE.MeshBasicMaterial({ color: '#ffc83d' })); this.halo.rotation.x = Math.PI / 2; this.halo.position.y = .05; this.g.add(this.halo); }
+  }
+  moveTo(target, dt, speed = 2.6) {
+    const p = this.g.position, d = target.clone().sub(p); d.y = 0;
+    const L = d.length();
+    if (L < .03) { this.idle(dt); return true; }
+    const step = Math.min(L, speed * dt); p.addScaledVector(d.normalize(), step);
+    const want = Math.atan2(d.x, d.z);
+    this.g.rotation.y += Math.atan2(Math.sin(want - this.g.rotation.y), Math.cos(want - this.g.rotation.y)) * Math.min(1, dt * 10);
+    this.walk += dt * speed * 3.2;
+    const s = Math.sin(this.walk);
+    this.b.legs[0].rotation.x = s * .6; this.b.legs[1].rotation.x = -s * .6;
+    this.b.arms[0].rotation.x = -s * .5; this.b.arms[1].rotation.x = s * .5;
+    this.g.position.y = Math.abs(Math.cos(this.walk)) * .06;
+    return false;
+  }
+  idle(dt) {
+    for (const l of this.b.legs) l.rotation.x *= .8;
+    for (const a of this.b.arms) a.rotation.x *= .8;
+    this.g.position.y = 0;
+  }
+  remove() { scene.remove(this.g); people.splice(people.indexOf(this), 1); }
+}
+
+/* ---------- Logique du jeu ---------- */
+const score = { ok: 0, no: 0, likes: 0 };
+let busy = 0, barrierUp = 0, lastLikeConfetti = 0;
+const front = () => queue[0];
+const ready = p => p && p.state === 'queue' && p.g.position.distanceTo(slotPos(0)) < .12;
+const updateStats = () => { $('nOk').textContent = score.ok; $('nNo').textContent = score.no; $('nQ').textContent = queue.length; $('nL').textContent = score.likes.toLocaleString('fr-FR'); };
+
+function onChat(user, nick, text) {
+  text = String(text || '').trim(); if (!text) return;
+  const p = queue.find(q => q.user === user);
+  if (p) { if (p !== front() || !p.read) p.text = text; return; }
+  if (queue.length >= 40) return;
+  queue.push(new Person(user, nick || user, text));
+  updateStats();
+}
+function onGift(user, nick, gift, diamonds) {
+  let p = queue.find(q => q.user === user);
+  if (!p) { if (queue.length >= 45) return; p = new Person(user, nick || user, `J'ai offert ${gift} !`); queue.push(p); }
+  queue.splice(queue.indexOf(p), 1);
+  if (diamonds >= 100) { p.vip = true; p.setGold('vip'); queue.splice(ready(front()) && busy > 0 ? 1 : 0, 0, p); toast(`@${nick} offre ${gift} : passage VIP !`); }
+  else { p.cut = true; p.setGold('cut'); queue.splice(Math.min(1, queue.length), 0, p); toast(`@${nick} offre ${gift} : coupe-file !`); }
+  updateStats();
+}
+function onLike(count, total) {
+  score.likes = total || score.likes + count; updateStats();
+  if (score.likes - lastLikeConfetti >= 1000) { lastLikeConfetti = score.likes - score.likes % 1000; confetti(); toast(`${lastLikeConfetti.toLocaleString('fr-FR')} likes, merci !`, 1); }
+}
+function toast(text, plain) {
+  const d = document.createElement('div'); d.textContent = text; if (plain) d.className = 'f';
+  $('feed').prepend(d); while ($('feed').children.length > 4) $('feed').lastChild.remove();
+  setTimeout(() => d.remove(), 5000);
+}
+function showStamp(text, color) {
+  const s = $('stamp'); s.textContent = text; s.style.color = color; s.classList.remove('show'); void s.offsetWidth; s.classList.add('show');
+}
+let stampAnim = 0;
+function decide(accept) {
+  const p = front();
+  if (!ready(p) || busy > 0) return;
+  busy = .9; stampAnim = .5;
+  queue.shift(); updateStats();
+  if (accept) { score.ok++; showStamp(p.vip ? 'VIP' : 'ACCEPTÉ', p.vip ? '#d99a00' : '#1fbf5c'); p.state = 'accept'; barrierUp = 2.2; if (p.vip) confetti(); }
+  else { score.no++; showStamp('REFUSÉ', '#e5383b'); p.state = 'refuse'; p.step = 0; }
+  p.wait = .45; updateStats();
+  const line = accept ? (p.vip ? 'Passage VIP ! Passez, je vous prie.' : rnd(OK_LINES)) : motifFor(p.text);
+  showVerdict(line, accept);
+  speak(line, 'gendarme');
+}
+
+/* ---------- Voix ---------- */
+const OK_LINES = ['Papiers en règle. Bon passage !', 'C\'est bon, tu peux passer.', 'Bienvenue, bon séjour !', 'Allez, passe. Et sois sage !', 'Tampon ! Bonne route !'];
+const DEFAULT_MOTIFS = ['Ton passeport est expiré depuis 2019.', 'La photo de ton passeport ne te ressemble pas du tout.', 'Tu n\'as pas dit bonjour au gendarme.', 'Ton visa est écrit au crayon.', 'Ton sac est trop lourd. Il y a quoi dedans ?', 'Revenez demain, le tampon est fatigué.', 'Tu n\'as pas dit s\'il vous plaît.', 'Tu n\'as pas liké le live !', 'Tu n\'es pas abonné au compte. Abonne-toi et reviens !', 'Ton nom n\'est pas sur la liste.', 'Tu as l\'air trop suspect avec ces lunettes.', 'Tu rigoles trop, c\'est louche.'];
+const KEY_MOTIFS = [
+  [/poulet|chèvre|chevre|mouton|vache|animal|animaux|chat|chien/i, 'Les animaux doivent avoir un certificat du vétérinaire.'],
+  [/oubli|pas de papier|sans papier|perdu.*(passeport|papier)/i, 'Pas de papiers, pas de passage !'],
+  [/cousin|frère|frere|tonton|oncle|famille du gendarme|ami du gendarme/i, 'Je n\'ai pas de cousin ici. Pas de favoritisme !'],
+  [/foot|star|célèbre|celebre|président|president|ministre/i, 'Montre-moi d\'abord ta carte officielle.'],
+  [/examen|école|ecole|cours|bac\b/i, 'Montre-moi ta convocation d\'abord.'],
+  [/vend|marché|marche|commerce|mangue|marchandise/i, 'Il faut payer la taxe du marché avant de passer.'],
+  [/travail|boulot|job/i, 'Il faut un contrat de travail signé.'],
+  [/mariage|baptême|bapteme|fête|fete/i, 'Où est ton carton d\'invitation ?'],
+  [/bus|retard|pressé|presse/i, 'Tout le monde est pressé ici. Fais la queue comme les autres !'],
+  [/argent|cadeau|billet|corruption|payer/i, 'Tentative de corruption ! Refusé direct.'],
+];
+function motifFor(text) {
+  const own = (cfg.motifs || '').split('\n').map(x => x.trim()).filter(Boolean);
+  const k = KEY_MOTIFS.find(([re]) => re.test(text || ''));
+  const clean = cleanSpeech(text || '');
+  const m = clean.length < 3 ? 'Je n\'ai rien compris. Parle clairement !' : k ? k[1] : rnd(own.length ? own : DEFAULT_MOTIFS);
+  return (motifFor.last = m);
+}
+const synth = window.speechSynthesis;
+let voices = [], talking = 0, talkTimer, unlocked = false;
+const loadVoices = () => { try { voices = synth.getVoices().filter(v => /^fr/i.test(v.lang)); } catch {} };
+if (synth) { loadVoices(); synth.onvoiceschanged = loadVoices; }
+function cleanSpeech(t) {
+  return String(t).replace(/\p{Extended_Pictographic}|\uFE0F|\u200D/gu, ' ')
+    .replace(/\bstp\b/gi, 's\'il te plaît').replace(/\bsvp\b/gi, 's\'il vous plaît').replace(/\bmdr\b/gi, 'mort de rire')
+    .replace(/\bpk\b/gi, 'pourquoi').replace(/\bjsp\b/gi, 'je sais pas').replace(/https?:\S+/g, 'un lien')
+    .replace(/(.)\1{3,}/g, '$1$1').replace(/\s+/g, ' ').trim().slice(0, 120);
+}
+const spokenName = n => String(n).replace(/[._@-]+/g, ' ').replace(/\d{3,}/g, '').trim() || 'Inconnu';
+function speak(text, who, pitch = 1) {
+  if (!cfg.voice || !synth) return;
+  try {
+    synth.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'fr-FR';
+    const v = who === 'gendarme' ? (voices[1] || voices[0]) : voices[0];
+    if (v) u.voice = v;
+    u.rate = who === 'gendarme' ? .98 : 1.05; u.pitch = who === 'gendarme' ? .7 : pitch;
+    clearTimeout(talkTimer); talking = 1;
+    const done = () => { clearTimeout(talkTimer); talking = 0; };
+    u.onend = u.onerror = done;
+    talkTimer = setTimeout(done, 1500 + text.length * 85); // filet de sécurité
+    synth.speak(u);
+  } catch { talking = 0; }
+}
+let verdictTimer;
+function showVerdict(text, ok) {
+  const v = $('verdict'); $('vText').textContent = text; v.className = 'on ' + (ok ? 'ok' : 'no');
+  clearTimeout(verdictTimer); verdictTimer = setTimeout(() => v.className = '', 3200);
+}
+function unlockVoice() {
+  if (unlocked || !synth) return; unlocked = true; $('unlock').classList.remove('on');
+  try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); } catch {}
+}
+addEventListener('pointerdown', unlockVoice, { once: false, capture: true });
+addEventListener('keydown', unlockVoice, true);
+
+/* Confettis */
+const confs = [];
+const confGeo = new THREE.PlaneGeometry(.12, .2);
+function confetti() {
+  for (let i = 0; i < 90; i++) {
+    const c = new THREE.Mesh(confGeo, new THREE.MeshBasicMaterial({ color: rnd(['#e5383b', '#ffc83d', '#1fbf5c', '#3a86ff', '#ff6fb5', '#fff']), side: THREE.DoubleSide }));
+    c.position.set(.5 + (Math.random() - .5) * 7, 6 + Math.random() * 3, (Math.random() - .5) * 6);
+    c.userData = { v: new THREE.Vector3((Math.random() - .5) * 1.5, -1.5 - Math.random() * 1.5, (Math.random() - .5) * 1.5), r: new THREE.Vector3(Math.random() * 6, Math.random() * 6, 0), life: 4 };
+    scene.add(c); confs.push(c);
+  }
+}
+
+/* Bulle au-dessus du premier de la file */
+const bubble = $('bubble'), v3 = new THREE.Vector3();
+let shownFor = null;
+function updateBubble() {
+  const p = front();
+  if (!ready(p) || busy > 0) { bubble.classList.remove('on'); shownFor = null; return; }
+  if (shownFor !== p || $('bText').textContent !== p.text) {
+    $('bName').textContent = '@' + p.nick; $('bText').textContent = p.text; bubble.classList.toggle('vip', p.vip || p.cut); shownFor = p;
+  }
+  v3.set(p.g.position.x, 2.65, p.g.position.z).project(camera);
+  const x = (v3.x * .5 + .5) * innerWidth, y = (-v3.y * .5 + .5) * innerHeight;
+  const w = bubble.offsetWidth;
+  bubble.style.left = Math.max(w / 2 + 8, Math.min(innerWidth - w / 2 - 8, x)) + 'px';
+  bubble.style.top = y + 'px';
+  bubble.classList.add('on');
+}
+
+/* Caméra adaptée au format (portrait pour TikTok) */
+const target = new THREE.Vector3(2.4, 1.0, -.3);
+const dir = new THREE.Vector3(10.5, 6.2, 6.8).normalize();
+function resize() {
+  const w = innerWidth, h = innerHeight; renderer.setSize(w, h); camera.aspect = w / h;
+  const hfov = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
+  const dist = Math.max(13, 3.3 / Math.tan(hfov / 2));
+  const t = target.clone(); if (camera.aspect < .8) t.y += .9;
+  camera.position.copy(t).addScaledVector(dir, dist); camera.lookAt(t);
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+
+/* Boucle */
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), .05), t = clock.elapsedTime;
+  busy = Math.max(0, busy - dt);
+  queue.forEach((p, i) => { if (p.state === 'queue') p.moveTo(slotPos(i), dt, i === 0 ? 2.8 : 2.4); });
+  for (const p of [...people]) {
+    if (p.wait > 0) { p.wait -= dt; p.idle(dt); continue; }
+    if (p.state === 'accept') {
+      if (p.g.position.x > -1) barrierUp = Math.max(barrierUp, .6);
+      if (p.moveTo(new THREE.Vector3(-30, 0, LANE_Z), dt, 3.2) || p.g.position.x < -26) p.remove();
+    } else if (p.state === 'refuse') {
+      if (!p.step) { if (p.moveTo(new THREE.Vector3(p.g.position.x + .4, 0, 1.25), dt, 2.6)) p.step = 1; }
+      else if (p.moveTo(new THREE.Vector3(40, 0, 1.25), dt, 3.4) || p.g.position.x > 36) p.remove();
+    }
+  }
+  // premier de la file : regarde le gendarme
+  const f = front();
+  if (ready(f)) { f.g.rotation.y += Math.atan2(Math.sin(2.75 - f.g.rotation.y), Math.cos(2.75 - f.g.rotation.y)) * Math.min(1, dt * 6); f.since += dt; }
+  const voiceOn = cfg.voice && synth;
+  if (ready(f) && busy <= 0 && !f.read && voiceOn && !talking) { f.read = 1; f.heard = 0; const said = cleanSpeech(f.text); if (said) speak(said, 'visitor', f.pitch); }
+  if (ready(f) && f.read && !talking) f.heard += dt;
+  const waited = voiceOn ? (f && f.read && f.heard > 1.2) : (f && f.since > 5);
+  if (cfg.auto && ready(f) && (f.vip ? f.since > .8 : waited)) decide(f.vip || Math.random() < (/s'?il (te|vous) pla|stp|svp|merci/i.test(f.text) ? .85 : .6));
+  else if (!cfg.auto && f && f.vip && ready(f) && f.since > .8) decide(true);
+  // barrière
+  barrierUp = Math.max(0, barrierUp - dt);
+  const want = barrierUp > 0 ? -1.35 : 0;
+  barrier.rotation.x += (want - barrier.rotation.x) * Math.min(1, dt * 6);
+  // gendarme : coup de tampon
+  stampAnim = Math.max(0, stampAnim - dt);
+  gend.arms[1].rotation.x = stampAnim > 0 ? -Math.sin((1 - stampAnim / .5) * Math.PI) * 1.4 : -.15 + Math.sin(t * 1.5) * .05;
+  gend.head.rotation.y = Math.sin(t * .7) * .15;
+  // confettis
+  for (let i = confs.length - 1; i >= 0; i--) {
+    const c = confs[i], u = c.userData; u.life -= dt;
+    c.position.addScaledVector(u.v, dt); c.rotation.x += u.r.x * dt; c.rotation.y += u.r.y * dt;
+    if (u.life <= 0 || c.position.y < 0) { scene.remove(c); c.material.dispose(); confs.splice(i, 1); }
+  }
+  updateBubble();
+  renderer.render(scene, camera);
+});
+
+/* ---------- Commandes ---------- */
+$('bOk').onclick = () => decide(true);
+$('bNo').onclick = () => decide(false);
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.key === 'a' || e.key === 'A') decide(true);
+  if (e.key === 'r' || e.key === 'R') decide(false);
+});
+const panel = $('panel');
+$('gear').onclick = () => { panel.classList.add('open'); $('user').focus(); };
+$('close').onclick = () => panel.classList.remove('open');
+panel.onclick = e => { if (e.target === panel) panel.classList.remove('open'); };
+addEventListener('keydown', e => { if (e.key === 'Escape') panel.classList.remove('open'); });
+
+for (const k of ['demo', 'auto', 'btns', 'voice']) {
+  $(k).checked = cfg[k];
+  $(k).onchange = () => { cfg[k] = $(k).checked; saveCfg(); apply(); };
+}
+$('user').value = cfg.user; $('server').value = cfg.server;
+$('motifs').value = cfg.motifs || DEFAULT_MOTIFS.join('\n');
+$('motifs').oninput = () => { cfg.motifs = $('motifs').value; saveCfg(); };
+$('unlock').onclick = () => unlockVoice();
+$('server').onchange = () => { cfg.server = $('server').value.trim(); saveCfg(); };
+$('connect').onclick = () => { cfg.user = $('user').value.trim().replace(/^@/, ''); cfg.server = $('server').value.trim(); saveCfg(); connect(); };
+$('user').onkeydown = e => { if (e.key === 'Enter') $('connect').click(); };
+
+function apply() {
+  $('controls').classList.toggle('hide', !cfg.btns);
+  $('unlock').classList.toggle('on', cfg.voice && !!synth && !unlocked);
+  if (!cfg.voice && synth) { try { synth.cancel(); } catch {} talking = 0; }
+  clearTimeout(demoTimer); if (cfg.demo) demoTick();
+}
+
+/* ---------- Connexion au live (via le serveur) ---------- */
+let ws, wantWs = false, retry = 1000;
+function setStatus(msg, cls = '') { const s = $('status'); s.textContent = msg; s.className = cls; }
+function connect() {
+  if (!cfg.user) { setStatus('Écris ton pseudo TikTok.', 'err'); return; }
+  try { ws && ws.close(); } catch {}
+  let base = cfg.server || (/^https?:/.test(location.protocol) ? location.origin : '');
+  if (!base) { setStatus("Ouvre cette page depuis ton serveur, ou mets son adresse dans « Adresse du serveur ».", 'err'); return; }
+  const url = base.replace(/^http/, 'ws').replace(/\/$/, '') + '/ws?user=' + encodeURIComponent(cfg.user);
+  wantWs = true; setStatus(`Connexion au live de @${cfg.user}…`);
+  try { ws = new WebSocket(url); } catch { setStatus('Adresse du serveur invalide.', 'err'); return; }
+  ws.onopen = () => { retry = 1000; };
+  ws.onmessage = e => {
+    let d; try { d = JSON.parse(e.data); } catch { return; }
+    if (d.type === 'status') {
+      setStatus(d.msg || d.state, d.state === 'connecte' ? 'ok' : d.state === 'erreur' ? 'err' : '');
+      if (d.state === 'connecte' && cfg.demo) { cfg.demo = false; $('demo').checked = false; saveCfg(); apply(); }
+      if (d.state === 'erreur') wantWs = false;
+    }
+    else if (d.type === 'chat') onChat(d.user, d.nick, d.text);
+    else if (d.type === 'gift') onGift(d.user, d.nick, d.gift, d.diamonds);
+    else if (d.type === 'like') onLike(d.count, d.total);
+    else if (d.type === 'follow') toast(`@${d.nick} s'est abonné !`, 1);
+  };
+  ws.onerror = () => setStatus("Le serveur ne répond pas. Sur cette page de démo, la connexion au live n'est pas possible : utilise la version serveur.", 'err');
+  ws.onclose = () => { if (wantWs) { setTimeout(() => wantWs && connect(), retry); retry = Math.min(retry * 2, 15000); } };
+}
+
+/* ---------- Mode démo ---------- */
+const dNames = ['awa_223', 'moussa.k', 'fatou_dlx', 'ibra.bko', 'lucie.mtl', 'karim_06', 'seydou.t', 'mariam_b', 'jojo.paris', 'oumar10', 'aminata.s', 'yacou_officiel', 'kadi.d', 'leo_bxl', 'binta22', 'sekou.music', 'nana_abj', 'drissa.k', 'ines.lyon', 'modibo_ml', 'rokia.c', 'tidiane.dkr'];
+const dTexts = ["Laisse-moi passer stp, je vais au mariage de mon cousin", "J'ai mon passeport, regarde !", "Je viens vendre mes mangues au marché", "Je suis le cousin du gendarme 😅", "Je vais voir ma tante de l'autre côté", "Vacances !!!", "Je cherche du travail là-bas", "Je suis en retard pour l'examen svp", "Je ramène du thé pour tout le monde", "Mon bus est déjà parti 😭", "J'ai oublié mes papiers à la maison...", "Je vais juste acheter du pain", "Je suis footballeur pro, laisse-moi passer", "Je rentre chez moi après 3 ans", "Merci chef, bonne journée !", "Je transporte 40 poulets, c'est normal ?", "Je vais à l'école, j'ai cours à 8h"];
+const dGifts = [['Rose', 1], ['Rose', 1], ['Glaçon', 5], ['Donut', 30], ['Chapeau', 99], ['Lion', 299]];
+let demoTimer;
+function demoTick() {
+  if (!cfg.demo) return;
+  const r = Math.random();
+  if (queue.length < 14) { const n = rnd(dNames); onChat(n, n, rnd(dTexts)); }
+  if (r < .08) { const n = rnd(dNames), [g, d] = rnd(dGifts); onGift(n, n, g, d); }
+  onLike(Math.ceil(Math.random() * 40), 0);
+  if (r > .97) toast(`@${rnd(dNames)} s'est abonné !`, 1);
+  demoTimer = setTimeout(demoTick, 1300 + Math.random() * 2200);
+}
+
+/* Démarrage */
+const boot = d => { if (d && typeof d === 'object') Object.assign(cfg, d); for (const k of ['demo', 'auto', 'btns', 'voice']) $(k).checked = cfg[k]; $('motifs').value = cfg.motifs || DEFAULT_MOTIFS.join('\n'); apply(); if (cfg.user && qs.get('user')) connect(); };
+window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data);
+updateStats();
+}
+</script>
+</body>
+</html>
