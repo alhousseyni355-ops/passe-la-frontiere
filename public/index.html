@@ -25,6 +25,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#8fd0f5;font:16px/1.4 
 #stats div{background:rgba(255,255,255,.92);border-radius:12px;padding:4px 10px;font-weight:800;font-size:13px;box-shadow:0 2px 0 rgba(20,33,61,.25)}
 #stats b{font-size:17px;margin-left:4px}
 #sOk b{color:var(--ok)}#sNo b{color:var(--no)}
+#live{pointer-events:auto;cursor:pointer;color:#fff!important;background:#6b7280!important}#live.ok{background:var(--ok)!important}#live.err{background:var(--no)!important}
 #bubble{position:fixed;left:0;top:0;transform:translate(-50%,-100%);max-width:min(78vw,340px);background:#fff;border-radius:18px;padding:10px 14px 12px;box-shadow:0 5px 0 rgba(20,33,61,.3);pointer-events:none;opacity:0;transition:opacity .2s}
 #bubble.on{opacity:1}
 #bubble:after{content:"";position:absolute;left:50%;bottom:-12px;margin-left:-12px;border:12px solid transparent;border-bottom:0;border-top-color:#fff}
@@ -88,6 +89,7 @@ summary{cursor:pointer;font-weight:700;min-height:32px}
   <div id="sNo">Refusés <b id="nNo">0</b></div>
   <div>En file <b id="nQ">0</b></div>
   <div>Likes <b id="nL">0</b></div>
+  <div id="live" role="button">Live : pas connecté</div>
 </aside>
 <div id="feed"></div>
   </div>
@@ -569,6 +571,7 @@ addEventListener('keydown', e => {
 });
 const panel = $('panel');
 $('gear').onclick = () => { panel.classList.add('open'); $('user').focus(); };
+$('live').onclick = () => panel.classList.add('open');
 $('close').onclick = () => panel.classList.remove('open');
 panel.onclick = e => { if (e.target === panel) panel.classList.remove('open'); };
 addEventListener('keydown', e => { if (e.key === 'Escape') panel.classList.remove('open'); });
@@ -590,11 +593,15 @@ function apply() {
   $('unlock').classList.toggle('on', cfg.voice && !!synth && !unlocked);
   if (!cfg.voice && synth) { try { synth.cancel(); } catch {} talking = 0; }
   clearTimeout(demoTimer); if (cfg.demo) demoTick();
+  if (!$('live').className && !wantWs) $('live').textContent = cfg.demo ? 'Mode démo' : 'Live : pas connecté';
 }
 
 /* ---------- Connexion au live (via le serveur) ---------- */
-let ws, wantWs = false, retry = 1000;
-function setStatus(msg, cls = '') { const s = $('status'); s.textContent = msg; s.className = cls; }
+let ws, wantWs = false, retry = 1000, retryTimer;
+function setStatus(msg, cls = '') {
+  const s = $('status'); s.textContent = msg; s.className = cls;
+  const l = $('live'); l.className = cls; l.textContent = cls === 'ok' ? 'Live connecté' : cls === 'err' ? 'Live non connecté' : 'Connexion au live…';
+}
 function connect() {
   if (!cfg.user) { setStatus('Écris ton pseudo TikTok.', 'err'); return; }
   try { ws && ws.close(); } catch {}
@@ -609,7 +616,10 @@ function connect() {
     if (d.type === 'status') {
       setStatus(d.msg || d.state, d.state === 'connecte' ? 'ok' : d.state === 'erreur' ? 'err' : '');
       if (d.state === 'connecte' && cfg.demo) { cfg.demo = false; $('demo').checked = false; saveCfg(); apply(); }
-      if (d.state === 'erreur') wantWs = false;
+      if (d.state === 'erreur' || d.state === 'fini' || d.state === 'deconnecte') {
+        wantWs = false; try { ws.close(); } catch {}
+        if (!/invalide/i.test(d.msg || '')) { $('status').textContent += ' Nouvel essai dans 10 s.'; clearTimeout(retryTimer); retryTimer = setTimeout(connect, 10000); }
+      }
     }
     else if (d.type === 'chat') onChat(d.user, d.nick, d.text);
     else if (d.type === 'gift') onGift(d.user, d.nick, d.gift, d.diamonds);
