@@ -36,6 +36,7 @@ const rooms = new Map(); // pseudo -> { conn, clients:Set, state }
 // Après un échec, on attend avant de réessayer : chaque essai compte dans la limite horaire de connexions.
 const cooldown = new Map(); // pseudo -> { until, msg }
 const minutes = ms => Math.max(1, Math.ceil(ms / 60000));
+const EULER_KEY = String(process.env.EULER_API_KEY || '').trim().replace(/^["'`]+|["'`]+$/g, '').replace(/\s+/g, '');
 
 function userOf(u) {
   return {
@@ -51,8 +52,7 @@ function broadcast(room, msg) {
 
 function openRoom(name) {
   const options = {};
-  const key = String(process.env.EULER_API_KEY || '').trim().replace(/^["'`]+|["'`]+$/g, '').replace(/\s+/g, '');
-  if (key) options.apiKey = key;
+  if (EULER_KEY) options.apiKey = EULER_KEY;
   const conn = new TikTokLiveConnection(name, options);
   const room = { conn, clients: new Set(), state: 'connexion' };
   rooms.set(name, room);
@@ -113,6 +113,5 @@ wss.on('connection', (ws, req) => {
 
 server.listen(PORT, () => {
   console.log(`Jeu prêt : http://localhost:${PORT}`);
-  const k = String(process.env.EULER_API_KEY || '').trim();
-  console.log(k ? `Clé Euler trouvée : ${k.length} caractères, commence par ${k.slice(0, 4)}…` : 'Pas de clé EULER_API_KEY');
+  console.log(EULER_KEY ? `Clé Euler trouvée : ${EULER_KEY.length} caractères, commence par ${EULER_KEY.slice(0, 4)}…` : 'Pas de clé EULER_API_KEY');
 });
