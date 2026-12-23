@@ -42,6 +42,7 @@ func _ready() -> void:
 						if q.size.x > 0.06 and q.size.y > 0.06:
 							faute("%s et %s (%s / %s) niveau %d se touchent : %.2f x %.2f" % [id, jd, Partie_place(id), Partie_place(jd), n, q.size.x, q.size.y])
 							break
+		_circulation()
 		_fin()
 		return
 	# 2. Une journée complète : tout le monde arrive à son poste, personne ne traverse un mur
@@ -78,6 +79,8 @@ func _ready() -> void:
 	var mur := 0
 	var loin := 0
 	var images := 0
+	var absents := {}
+	var trajets := 0
 	while images < 30 * 150:
 		await get_tree().process_frame
 		images += 1
@@ -90,12 +93,21 @@ func _ready() -> void:
 						mur += 1
 						if mur < 6:
 							print("  dans un mur : ", g.infos.get("metier", "visiteur"), " ", g.position, " état ", g.etat)
+		var route: Array = m.quartier._voitures.filter(func(v): return v.n.visible and v.v > 0.0)
+		trajets = maxi(trajets, route.filter(func(v): return v.has("fin")).size())
+		for a in route.size():
+			for b in a:
+				if absf(route[a].n.position.x - route[b].n.position.x) < 4.8 and absf(route[a].n.position.z - route[b].n.position.z) < 2.0:
+					faute("deux véhicules se touchent : %s et %s" % [route[a].n.position, route[b].n.position])
 		if images % 300 == 0:
 			for id in m.gens:
 				var g: Personnage = m.gens[id]
+				absents[id] = absents.get(id, 0) + 1 if g.dehors and g.infos.etat in ["poste", "ecrit"] and Partie.est_ouvert() else 0
+				if absents[id] > 3:
+					faute("%s n'est jamais revenu" % g.infos.metier)
 				if g.etat == "" and not g.occupe() and not g.dehors and g.infos.etat in ["poste", "ecrit"] and g.position.distance_to(Monde.poste_de(g.infos).p) > 0.3:
 					loin += 1
-	print("jour %d %s : %d passages dans un mur, %d mal placés" % [Partie.d.jour, Donnees.heure(Partie.d.minute), mur, loin])
+	print("jour %d %s : %d passages dans un mur, %d mal placés, véhicules de reportage sur la route : %d" % [Partie.d.jour, Donnees.heure(Partie.d.minute), mur, loin, trajets])
 	if mur > 25 or loin > 0:
 		faute("déplacements")
 	_fin()
@@ -115,3 +127,27 @@ func Partie_place(id: String) -> String:
 func _fin() -> void:
 	print("MONDE : ", "tout est bon" if fautes == 0 else "%d fautes" % fautes)
 	get_tree().quit(1 if fautes else 0)
+
+
+## Vingt minutes de circulation : aucune voiture n'en traverse une autre, le camion du journal vient et repart.
+func _circulation() -> void:
+	var q := Quartier.new()
+	add_child(q)
+	q.construire()
+	var venues := 0
+	for i in 36000:
+		if i % 3000 == 100:
+			q.camion()
+		var avant := q._camion.visible
+		q.rouler(1.0 / 30.0)
+		venues += 1 if q._camion.visible and not avant else 0
+		for a in q._voitures.size():
+			for b in a:
+				var u: Dictionary = q._voitures[a]
+				var v: Dictionary = q._voitures[b]
+				if u.v * v.v > 0 and u.n.visible and v.n.visible and absf(u.n.position.x - v.n.position.x) < 5.5:
+					faute("deux véhicules se touchent : %.1f et %.1f (image %d)" % [u.n.position.x, v.n.position.x, i])
+	print("camion venu %d fois sur 12" % venues)
+	if venues < 11:
+		faute("le camion du journal reste bloqué")
+	q.free()

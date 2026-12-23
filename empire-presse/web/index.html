@@ -3,29 +3,29 @@
 <head>
 <meta charset="utf-8">
 <title>Empire Presse</title>
-<meta name="claude:search" content="Jeu de gestion 3D en français, dans le style tycoon. On dirige un groupe de presse privée dans un immeuble de huit salles vu d'en haut : envoyer des journalistes, remplir les journaux télévisés de 9h30, midi et 19h, imprimer un journal papier, vendre de la publicité et améliorer les salles.">
+<meta name="claude:search" content="Jeu de gestion 3D en français, dans le style tycoon, à jouer debout sur un téléphone. On dirige un groupe de presse et de télévision dans une ville africaine : construire et améliorer douze salles, recruter une équipe, présenter les journaux télévisés de 9h30, midi et 19h, choisir les émissions, imprimer un journal et signer des sponsors.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Abril+Fatface&family=Barlow:wght@500;700&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:dark}
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;overflow:hidden;background:#111826;color:#fff;font:500 17px/1.45 Barlow,system-ui,sans-serif;touch-action:none}
+html,body{margin:0;height:100%;overflow:hidden;background:#182a52;color:#fff;font:500 17px/1.45 Barlow,system-ui,sans-serif;touch-action:none}
 canvas{display:block;outline:none;width:100%;height:100%}
-#accueil{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;padding:24px;text-align:center;background:#111826}
+#accueil{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;padding:24px;text-align:center;background:#182a52}
 #accueil.fini{display:none}
-#une{background:#fffdf6;color:#111826;padding:22px 26px 24px;width:min(86vw,360px);transform:rotate(-2deg);box-shadow:0 14px 0 #d7263d}
-h1{font:400 clamp(38px,11vw,50px)/1.05 "Abril Fatface",Georgia,serif;margin:0;padding-bottom:12px;border-bottom:3px double #111826}
+#une{background:#fffdf6;color:#182a52;padding:22px 26px 24px;width:min(86vw,360px);transform:rotate(-2deg);box-shadow:0 14px 0 #ff7a1a}
+h1{font:400 clamp(38px,11vw,50px)/1.05 "Abril Fatface",Georgia,serif;margin:0;padding-bottom:12px;border-bottom:3px double #182a52}
 #une p{margin:14px 0 0;font-weight:700}
-#barre{width:min(80vw,320px);height:12px;border-radius:6px;background:#2a3752;overflow:hidden;margin-top:22px}
-#barre i{display:block;height:100%;width:0;background:#ffc93c;border-radius:6px;transition:width .2s}
+#barre{width:min(80vw,320px);height:12px;border-radius:6px;background:#2f4678;overflow:hidden;margin-top:22px}
+#barre i{display:block;height:100%;width:0;background:#ff7a1a;border-radius:6px;transition:width .2s}
 #etat{max-width:36ch;margin:0;color:#d5dbe8}
 </style>
 </head>
 <body>
 <canvas id="canvas" tabindex="0">Ton navigateur ne peut pas afficher le jeu.</canvas>
 <div id="accueil">
-  <div id="une"><h1>Empire Presse</h1><p>Demain à la une : ton journal ouvre ses portes</p></div>
+  <div id="une"><h1>Empire Presse</h1><p>À la une : ta chaîne ouvre ses portes</p></div>
   <div id="barre"><i id="avance"></i></div>
   <p id="etat" role="status">Chargement du jeu…</p>
 </div>

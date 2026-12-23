@@ -36,6 +36,10 @@ var portrait := true
 var vue := {}                  # menu ouvert : {"type": …, …}
 var muet := false
 var ombres := true
+var _mesure := 0.0
+var _images := 0
+var _lent := 0
+var _allege := 0                # 0 : belle image ... 3 : image la plus légère
 
 var _haut: PanelContainer
 var _argent: Label
@@ -84,7 +88,21 @@ var _marge_bas := 0.0
 var _suite := []               # fenêtres en attente
 
 
+## Bouton « retour » d'Android : ferme le menu ouvert, ou quitte le jeu (la partie est gardée).
+func _notification(q: int) -> void:
+	if q != NOTIFICATION_WM_GO_BACK_REQUEST or _voile == null or _voile.visible:
+		return
+	if vue.is_empty():
+		Partie.sauvegarder()
+		get_tree().quit()
+	elif vue.has("retour"):
+		ouvrir(vue.retour)
+	else:
+		fermer()
+
+
 func _ready() -> void:
+	get_tree().quit_on_go_back = false
 	normal = load("res://assets/polices/Barlow-Medium.woff2")
 	gras = load("res://assets/polices/Barlow-Bold.woff2")
 	titre = load("res://assets/polices/BarlowCondensed-Bold.woff2")
@@ -725,9 +743,31 @@ func _cible_guide() -> String:
 
 # ---------------------------------------------------------------- Mise à jour
 
+## Si le téléphone peine, l'image s'allège toute seule : moins fine, puis sans ombres.
+func _alleger(delta: float) -> void:
+	_mesure += delta
+	_images += 1
+	if _mesure < 4.0:
+		return
+	var vitesse := _images / _mesure
+	_mesure = 0.0
+	_images = 0
+	_lent = _lent + 1 if vitesse < 26.0 else 0
+	if _lent < 2 or _allege > 2:
+		return
+	_lent = 0
+	_allege += 1
+	if _allege == 2:
+		monde.regler_ombres(false)
+	else:
+		get_viewport().scaling_3d_scale = [1.0, 0.75, 0.75, 0.55][_allege]
+
+
 func _process(delta: float) -> void:
 	if Partie.d.is_empty():
 		return
+	if delta < 0.5:
+		_alleger(delta)
 	_attente -= delta
 	if _info.visible:
 		_info_t -= delta

@@ -279,6 +279,8 @@ func installer() -> void:
 	_prises = {}
 	_file = {}
 	billets = []
+	_vans = {}
+	quartier.vider()
 	for cle in Donnees.SALLES:
 		if Partie.ouverte(cle):
 			batiment.ouvrir(cle, true)
@@ -428,9 +430,7 @@ func _sur_evenement(nom: String, i: Dictionary) -> void:
 			if gens.has(i.id):
 				var p: Personnage = gens[i.id]
 				if i.van != "" and _meubles.has(i.van):
-					_van_rentre(i.van)
-					p.position = point(i.van, Vector3(-0.4, 0, 1.6)).p
-					_plus_tard(2.2, _au_poste.bind(i.id, true))
+					_van_rentre(i.van, _descend.bind(i.id, i.van))
 				else:
 					p.position = Vector3(5.0 if randf() < 0.5 else 24.0, RUE, 47.0)
 					_au_poste(i.id, true)
@@ -820,34 +820,52 @@ func _barres() -> void:
 
 # ---------------------------------------------------------------- Véhicules de reportage
 
+func _van_tween(id: String) -> Tween:
+	if _vans.has(id) and _vans[id]:
+		_vans[id].kill()
+	_vans[id] = create_tween()
+	return _vans[id]
+
+
+## Il s'avance au bord de la rue, attend un trou dans la circulation, puis s'en va.
 func _van_part(id: String) -> void:
 	var o: Node3D = _meubles[id]
 	var p: Vector3 = lieu(id)[0]
-	if _vans.has(id) and _vans[id]:
-		_vans[id].kill()
-	var t := create_tween()
-	_vans[id] = t
-	t.tween_property(o, "position", Vector3(p.x, p.y, 48.6), 1.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	t.tween_property(o, "position", Vector3(p.x + 3.2, p.y, 51.2), 0.6)
-	t.parallel().tween_property(o, "rotation:y", 0.0, 0.6)
-	t.tween_property(o, "position", Vector3(95.0, p.y, 51.2), 3.2)
-	t.tween_callback(o.hide)
+	quartier.quitter(o)
+	_van_tween(id).tween_property(o, "position", Vector3(p.x, p.y, maxf(p.z, 45.9)), 1.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	_vans[id].tween_callback(quartier.engager.bind(o, p.x, func():
+		var t := _van_tween(id)
+		t.tween_property(o, "position:z", 51.2, 0.9)
+		t.parallel().tween_property(o, "rotation:y", 0.0, 0.8).set_delay(0.1), o.hide))
 
 
-func _van_rentre(id: String) -> void:
+## Il arrive par la rue, se gare en marche arrière, et le journaliste descend.
+func _van_rentre(id: String, descend: Callable) -> void:
 	var o: Node3D = _meubles[id]
 	var p: Vector3 = lieu(id)[0]
-	if _vans.has(id) and _vans[id]:
-		_vans[id].kill()
-	o.show()
+	_van_tween(id).kill()
+	o.hide()
 	o.rotation.y = 0.0
-	o.position = Vector3(p.x - 40.0, p.y, 51.2)
-	var t := create_tween()
-	_vans[id] = t
-	t.tween_property(o, "position", Vector3(p.x + 2.6, p.y, 51.2), 1.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	t.tween_property(o, "position", Vector3(p.x, p.y, 47.6), 0.5)      # marche arrière dans la place
-	t.parallel().tween_property(o, "rotation:y", -PI / 2, 0.5)
-	t.tween_property(o, "position", p, 0.8).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	o.position = Vector3(p.x - 38.0, p.y, 51.2)
+	var numero := o.get_instance_id()
+	quartier.engager(o, p.x - 38.0, func(): pass, func():
+		var garee := instance_from_id(numero) as Node3D
+		if garee == null:                           # remplacé par un neuf pendant le trajet
+			descend.call()
+			return
+		var t := _van_tween(id)
+		t.tween_property(garee, "position", Vector3(p.x, p.y, 46.4), 0.9)
+		t.parallel().tween_property(garee, "rotation:y", -PI / 2, 0.8)
+		t.tween_callback(quartier.quitter.bind(garee))
+		t.tween_property(garee, "position", p, 0.8).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		t.tween_callback(descend), p.x + 2.6)
+
+
+func _descend(id: int, van: String) -> void:
+	if not gens.has(id) or not Partie.est_ouvert() or not gens[id].dehors:
+		return
+	gens[id].position = point(van, Vector3(-0.4, 0, 1.6)).p
+	_au_poste(id, true)
 
 
 # ---------------------------------------------------------------- Chaque image

@@ -23,6 +23,7 @@ var _fenetres: ShaderMaterial
 var _voitures := []
 var _camion: Node3D
 var _camion_t := -1.0
+var _attente := []             # véhicules de reportage qui attendent un trou dans la circulation
 var _terrain: Node3D
 var _parking: Node3D
 
@@ -209,13 +210,10 @@ func _halo(m: Maquette, p: Vector3, r: float) -> void:
 
 
 func _circulation() -> void:
-	for q in [["taxi", -30.0, 6.4], ["voiture_rouge", 4.0, 6.4], ["taxi", 40.0, 6.4], ["voiture_blanche", 74.0, 6.4], ["taxi", 70.0, -5.6], ["voiture_verte", 34.0, -5.6], ["taxi", 2.0, -5.6], ["voiture_bleue", -34.0, -5.6], ["moto", 20.0, 7.6], ["moto", 55.0, -6.8]]:
+	for q in [["taxi", -44.0, 6.4], ["voiture_rouge", 4.0, 6.0], ["taxi", 40.0, 6.4], ["voiture_blanche", 74.0, 6.2], ["moto", 22.0, 7.6], ["voiture_bleue", 104.0, 6.4],
+			["taxi", 96.0, -5.6], ["voiture_verte", 34.0, -5.4], ["taxi", 2.0, -5.8], ["voiture_bleue", -34.0, -5.6], ["moto", 55.0, -6.8], ["voiture_rouge", -66.0, -5.6]]:
 		var n := Objets.poser("fixe_" + q[0], self, _mat, Vector3(q[1], RUE, 55.0 if q[2] < 0 else 51.2), 0.0 if q[2] > 0 else 180.0)
-		_voitures.append({"n": n, "v": q[2]})
-	for q in [["taxi", 58.0, 47.5, 0.0], ["voiture_bleue", 51.6, 7.0, 90.0]]:
-		if q[1] < 55:
-			continue
-		Objets.poser("fixe_" + q[0], self, _mat, Vector3(q[1], RUE, 49.95), q[3])
+		_voitures.append({"n": n, "v": q[2], "long": 6.6})
 	_camion = Objets.poser("fixe_camion", self, _mat, Vector3(-60, RUE, 51.2))
 	for s in [1, -1]:
 		var t := texte("LE JOURNAL", 120, Color("1f3a6d"), 0.0085)
@@ -225,23 +223,114 @@ func _circulation() -> void:
 	_camion.visible = false
 
 
+## Le camion du journal vient charger devant l'immeuble, puis repart.
 func camion() -> void:
-	_camion_t = 0.0
+	if _camion_t < 0.0:
+		_camion_t = 0.0
+
+
+## Un véhicule de reportage entre dans la rue dès qu'il y a la place.
+## debut : appelé quand il s'engage ; arret : où il s'arrête (sinon il quitte la ville) ; fin : appelé à l'arrivée.
+func engager(n: Node3D, x: float, debut: Callable, fin: Callable, arret := INF) -> void:
+	quitter(n)
+	_attente.append({"n": n, "x": x, "v": 10.0, "long": 6.6, "debut": debut, "fin": fin, "arret": arret, "pause": 0.0 if arret < INF else 0.9})
+
+
+func quitter(n: Node3D) -> void:
+	_attente = _attente.filter(func(a): return is_instance_valid(a.n) and a.n != n)
+	_voitures = _voitures.filter(func(a): return is_instance_valid(a.n) and a.n != n)
+
+
+## Nouvelle partie : plus aucun véhicule de reportage sur la route.
+func vider() -> void:
+	_attente.clear()
+	_voitures = _voitures.filter(func(a): return not a.has("fin"))
+
+
+func _place_libre(x: float) -> bool:
+	for a in _voitures:
+		if a.v > 0.0 and a.n.visible and absf(a.n.position.x - x) < 9.5:
+			return false
+	return true
+
+
+func _entrees() -> void:
+	for w in _attente.duplicate():
+		if not is_instance_valid(w.n):          # le véhicule vient d'être remplacé par un neuf
+			_attente.erase(w)
+			if w.arret < INF:
+				w.fin.call()
+			continue
+		var x: float = w.x
+		while w.arret < INF and x > -77.0 and not _place_libre(x):
+			x -= 3.0                            # il arrive de plus loin, derrière les autres
+		if _place_libre(x):
+			_attente.erase(w)
+			w.n.position.x = x
+			w.n.visible = true
+			_voitures.append(w)
+			w.debut.call()
 
 
 func rouler(delta: float) -> void:
-	for v in _voitures:
-		v.n.position.x += v.v * delta
-		if absf(v.n.position.x - 23.0) > 72.0:
-			v.n.position.x = 23.0 - signf(v.v) * 72.0
-			v.n.visible = Partie.d.is_empty() or Partie.est_ouvert() or randf() < 0.4
-	if _camion_t >= 0.0:
-		_camion_t += delta
-		_camion.visible = true
-		_camion.position = Vector3(lerpf(-50.0, 24.0, smoothstep(0.0, 3.0, _camion_t)) if _camion_t < 6.0 else lerpf(24.0, 95.0, smoothstep(6.0, 9.0, _camion_t)), RUE, 50.2)
-		if _camion_t > 9.1:
-			_camion_t = -1.0
-			_camion.visible = false
+	if delta > 0.0 and _attente.size() > 0:
+		_entrees()
+	for v in _voitures.duplicate():
+		if not is_instance_valid(v.n):
+			_voitures.erase(v)
+			if v.has("fin") and v.arret < INF and v.pause < INF:
+				v.fin.call()
+			continue
+		if v.has("fin"):
+			if v.pause > 0.0:                   # il finit son virage
+				v.pause -= delta
+				continue
+			v.n.position.x = minf(v.arret, v.n.position.x + minf(v.v * delta, _libre(v, v.n.position.x, 1.0)))
+			if v.n.position.x >= minf(v.arret, 123.0):
+				v.pause = INF
+				if v.arret == INF:
+					_voitures.erase(v)
+				v.fin.call()
+			continue
+		var x: float = v.n.position.x
+		var sens := signf(v.v)
+		var pas: float = absf(v.v) * delta
+		if v.n != _camion or _camion_t < 0.0 or _camion_t > 3.5 or x + pas < 24.0:
+			x += sens * minf(pas, _libre(v, x, sens))
+		else:                                   # arrêté devant l'immeuble, on charge les journaux
+			x = 24.0
+			_camion_t += delta
+		if absf(x - 23.0) > 100.0:
+			if v.n == _camion:
+				_voitures.erase(v)
+				_camion.visible = false
+				_camion_t = -1.0
+				break
+			var entree := 23.0 - sens * 100.0
+			if _libre(v, entree, sens) < 1.0:   # quelqu'un est déjà là : on attend hors de la ville
+				x = 23.0 + sens * 100.1
+			else:
+				x = entree
+				v.n.visible = Partie.d.is_empty() or Partie.est_ouvert() or randf() < 0.4
+		v.n.position.x = x
+	if _camion_t == 0.0 and not _camion.visible:
+		var c := {"n": _camion, "v": 11.0, "long": 8.2}
+		if _libre(c, -77.0, 1.0) > 1.0:
+			_camion.position.x = -77.0
+			_camion.visible = true
+			_voitures.append(c)
+
+
+## Distance libre devant une voiture, pour ne jamais traverser celle de devant.
+func _libre(v: Dictionary, x: float, sens: float) -> float:
+	var libre := 1e6
+	for a in _voitures:
+		if a.n == v.n or signf(a.v) != sens or not a.n.visible:
+			continue
+		var d: float = (a.n.position.x - x) * sens
+		if d > -3.0:
+			libre = minf(libre, maxf(0.0, d - maxf(a.long, v.long)))
+	return libre
 
 
 func nuit(n: float) -> void:

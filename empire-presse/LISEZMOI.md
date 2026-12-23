@@ -1,7 +1,7 @@
 # Empire Presse
 
-Un jeu de gestion en 3D : tu diriges un groupe de presse privée, avec un journal télévisé et un journal papier.
-Il est fait avec Godot 4.1. Tous les noms, dessins et sons sont inventés pour ce jeu.
+Un jeu de gestion en 3D pour téléphone tenu debout : tu diriges un groupe de presse et de télévision dans une ville africaine.
+Il est fait avec Godot 4.1. Tous les noms, objets 3D, dessins et sons sont faits pour ce jeu.
 
 ## Ouvrir le jeu dans Godot
 
@@ -11,43 +11,35 @@ Il est fait avec Godot 4.1. Tous les noms, dessins et sons sont inventés pour c
 
 Avec Godot 4.1, il n'y a pas d'ombres portées. Avec Godot 4.4, elles apparaissent toutes seules. Le jeu est testé dans ces deux versions.
 
-## Une journée
+## Comment on joue
 
-| Heure | Ce qui se passe |
-|---|---|
-| 7h | L'équipe arrive |
-| 8h à 20h | L'accueil reçoit le public, chaque visiteur paie |
-| 9h30, midi, 19h | Le journal télévisé passe à l'antenne |
-| 21h | Le journal papier part à l'imprimerie |
-| 22h | La descente : tout le monde rentre, les salaires sont payés |
-| 6h | Le journal papier est vendu |
+- **Construire** : touche une salle, un objet vert transparent montre la place libre, paie et il se construit. Chaque objet s'améliore 3 fois : Basique, Amélioré, Professionnel, Premium.
+- **Ouvrir des salles** : il y a 12 lieux. Au début, seuls l'accueil, la rédaction et le studio sont ouverts.
+- **Personnel** : chaque poste a son métier et son salaire. Un employé apprend en travaillant, tu peux aussi le former.
+- **Programmes** : le JT passe à 9h30, midi et 19h. Tu choisis le grand sujet du jour et les émissions des autres heures.
+- **Finances** : chaque ligne explique d'où vient l'argent et où il part.
+- **Statistiques** : missions, réputation, audience.
 
-Le but : 100 de réputation. Tu perds si tu restes trop endetté deux soirs de suite.
+L'équipe travaille seule : tu choisis les grands sujets, les invités et les sponsors. On ne peut pas perdre.
+Une journée dure environ 5 minutes. L'équipe arrive à 6h et part à 22h, l'heure des salaires.
+Le jeu se sauvegarde tout seul. Pendant ton absence, l'équipe continue 2 heures au maximum.
 
-## Les menus
-
-- **Sujets** : envoie un journaliste sur le terrain, fais la réunion du jour.
-- **Éditions** : remplis chaque JT et le journal papier, vérifie les reportages.
-- **Pub** : signe des contrats, puis place-les dans un JT.
-- **Équipe** : journalistes, pauses, primes, recrutement.
-- **Gestion** : gains et salaires de chaque service, employés, travaux.
-- **Bilan** : comptes et concurrence.
-
-Glisse pour te déplacer, pince ou tourne la molette pour zoomer, touche une salle pour y entrer.
-Au clavier : Espace pour la pause, 1, 2 et 3 pour la vitesse, Échap pour fermer un menu.
+Les rangs : Petit studio, Studio régional (25 de réputation), Chaîne reconnue (50), Groupe média (75).
 
 ## Changer le jeu
 
 | Je veux changer | Fichier |
 |---|---|
-| Les prix, salaires, heures, sujets, noms | `scripts/donnees.gd` |
+| Les prix, salaires, heures, salles, missions, noms | `scripts/donnees.gd` |
 | Les règles | `scripts/partie.gd` |
-| Le plan des salles et les meubles | `scripts/decor.gd` |
-| Les gens, la rue, la lumière | `scripts/monde.gd` |
-| L'allure et les gestes des personnages | `scripts/personnage.gd` |
+| Les murs, les portes, les tapis et les cadres | `scripts/batiment.gd` |
+| La ville, la circulation, le parking | `scripts/quartier.gd` |
+| Les gens dans l'immeuble, la lumière | `scripts/monde.gd` |
 | Les menus | `scripts/interface.gd` |
 | La caméra | `scripts/camera_jeu.gd` |
 | Les barres et l'argent au-dessus des têtes | `scripts/etiquettes.gd` |
+| Les objets 3D (avec Blender) | `outils/objets.py` |
+| Les personnages et leurs gestes | `outils/gens.py` |
 
 Commence par `donnees.gd` : il suffit de changer les nombres.
 
@@ -55,21 +47,26 @@ Commence par `donnees.gd` : il suffit de changer les nombres.
 
 ```
 godot --headless --path . res://tests/Test.tscn
-godot --headless --path . --fixed-fps 60 res://tests/TestInterface.tscn
-godot --headless --path . --fixed-fps 30 res://tests/TestMonde.tscn
+godot --headless --path . --fixed-fps 60 res://tests/TestInterface.tscn -- 0
+godot --headless --path . res://tests/TestMonde.tscn -- plan
+godot --headless --path . --fixed-fps 30 res://tests/TestMonde.tscn -- 1
 ```
 
-Le premier joue des parties entières, le deuxième appuie sur les vrais boutons, le troisième vérifie que personne ne traverse un mur.
+Le premier joue des parties entières. Le deuxième appuie sur les vrais boutons (0 à 3 : taille de l'écran).
+Le troisième vérifie les meubles et la circulation. Le dernier vérifie que personne ne traverse un mur (1 à 4 : niveau du matériel).
 
-## Version pour navigateur
+## Fabriquer le jeu
 
-Il faut Godot 4.4.1 et ses modèles d'export :
+Il faut Godot 4.4.1 et ses modèles d'export.
 
 ```
-GODOT=/chemin/vers/godot ./web/exporter.sh
+GODOT=/chemin/vers/godot ./web/exporter.sh        # navigateur : build/web
+GODOT=/chemin/vers/godot ./android/exporter.sh    # Android : build/EmpirePresse.apk
 ```
 
-Le résultat est dans `build/web`. Il faut l'ouvrir depuis un site, pas en double-cliquant sur le fichier.
+La version navigateur doit être ouverte depuis un site, pas en double-cliquant sur le fichier.
+Le fichier Android est signé avec une clé de test publique. Pour le Play Store, il faudra une vraie clé, secrète, rangée hors du projet.
+Pour l'App Store, il faudra un Mac et un compte développeur Apple payant.
 
 ## Polices
 

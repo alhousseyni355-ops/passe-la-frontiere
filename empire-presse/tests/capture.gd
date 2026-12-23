@@ -37,6 +37,14 @@ func _ready() -> void:
 			get_viewport().disable_3d = false
 		await get_tree().process_frame
 	print("dessins : ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), "  triangles : ", Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+	if a.size() > 6:                      # film : nombre de photos, images entre deux photos, puis meuble à construire
+		for k in int(a[5]):
+			if a.size() > 7 and k == 1:
+				Partie.d.argent = 1e7
+				Partie.construire(a[7])
+			for i in int(a[6]):
+				await get_tree().process_frame
+			get_viewport().get_texture().get_image().save_png(a[1].replace(".png", "_%d.png" % k))
 	get_viewport().get_texture().get_image().save_png(a[1])
 	get_tree().quit()
 
