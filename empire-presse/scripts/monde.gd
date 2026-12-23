@@ -1,104 +1,174 @@
 class_name Monde
 extends Node3D
-## Le monde en 3D : l'immeuble vu d'en haut, la rue, et surtout les gens qui y vivent.
-## Il ne décide de rien : il regarde Partie (les règles) et le montre.
+## Le monde en 3D : l'immeuble, les meubles et les gens. Il ne décide de rien :
+## il regarde Partie (les règles) et le montre. Le quartier autour est dans quartier.gd.
 
+const K := 1.2                                     # gens et meubles un peu agrandis, pour bien les voir sur un téléphone
 const PAS := 0.5                                   # taille d'une case pour trouver les chemins
-const REGION := Rect2i(-16, -8, 136, 88)           # zone où l'on peut marcher (en cases)
-const VISITEURS_MAX := 14
+const REGION := Rect2i(-40, -6, 200, 130)          # zone où l'on peut marcher (en cases)
+const VISITEURS := 10
+const PUBLIC := 10
+const RUE := -0.1                                  # hauteur du sol dehors
 
-var decors := {}               # cle -> Decor (places de travail, coins pause, obstacles)
-var gens := {}                 # employés : "chef", "accueil0", ou numéro du journaliste
-var visiteurs := []
-var directeur: Personnage
+var gens := {}                 # id d'employé -> Personnage
+var visiteurs: Array[Personnage] = []
+var invite: Personnage
 var allure := 1.0              # vitesse de tout ce qui bouge
-var billets := []              # argent qui s'envole : {p, texte, t}
-var _noeuds := {}
-var _matieres := {}            # cle -> matière de la salle (pour allumer et éteindre)
+var billets := []              # argent qui s'envole : {p, texte, t, couleur}
+var en_direct := false
+var batiment: Batiment
+var quartier: Quartier
+var camera: CameraJeu
+var apercu := ""               # salle dont on montre les places vides
+var choisi := ""               # place choisie dans le menu
+var _meubles := {}             # id de place -> MeshInstance3D
+var _matieres := {}            # salle -> matière des meubles
 var _lueurs := {}
-var _batiment: Decor
-var _mat_dehors: ShaderMaterial
-var _mat_couloir: ShaderMaterial
-var _lueur_couloir := Vector3.ZERO
 var _grille: AStarGrid2D
-var _places_prises := {}       # coin pause -> personnage
-var _file := []                # guichet -> visiteur
-var _prochain_visiteur := 1.0
+var _prises := {}              # siège -> personnage
+var _file := {}                # comptoir -> visiteur
+var _fantomes := {}
+var _mat_fantome: ShaderMaterial
+var _mat_choisi: ShaderMaterial
+var _cadre: MeshInstance3D
+var _prochain := 1.0
 var _flanerie := 3.0
 var _temps := 0.0
-var _en_direct := false
-var _antenne: Label3D
-var _voitures := []
-var _vans := []
-var _camion: Node3D
-var _camion_t := -1.0
+var _vans := {}                # place de parking -> tween en cours
 var _soleil: DirectionalLight3D
 var _ombres: bool = Engine.get_version_info().minor >= 2 and RenderingServer.get_rendering_device() == null
 var _env: Environment
-var _mat_fenetres: ShaderMaterial
-var _halos: ShaderMaterial
-var _police: Font
+var _projecteurs: MeshInstance3D
+var _mat_projo: ShaderMaterial
 
 
 func _ready() -> void:
-	_police = load("res://assets/polices/BarlowCondensed-Bold.woff2")
 	_lumiere()
-	_dehors()
-	_batiment = Decor.new()
-	_batiment.batiment()
-	_mat_couloir = Maquette.matiere()
-	_poser_decor(_batiment, self, _mat_couloir)
 	for cle in Donnees.SALLES:
-		_construire_salle(cle)
-	_refaire_grille()
+		_matieres[cle] = Objets.matiere()
+		_lueurs[cle] = Vector3.ONE * 0.2
+	_lueurs["couloir"] = Vector3.ONE * 0.2
+	_lueurs[""] = Vector3.ONE * 0.03
+	batiment = Batiment.new()
+	add_child(batiment)
+	batiment.construire()
+	quartier = Quartier.new()
+	add_child(quartier)
+	quartier.construire()
+	_mat_fantome = Maquette.matiere(Objets.CODE_FANTOME)
+	_mat_choisi = Maquette.matiere(Objets.CODE_FANTOME)
+	_faisceaux()
 	Partie.evenement.connect(_sur_evenement)
 
 
-# ---------------------------------------------------------------- Salles
+# ---------------------------------------------------------------- Places et meubles
 
-func _construire_salle(cle: String) -> void:
-	if _noeuds.has(cle):
-		_noeuds[cle].queue_free()
-	var niv: int = Partie.d.niveaux[cle] if Partie.d.has("niveaux") else 1
-	var d := Decor.new()
-	d.construire(cle, niv)
-	var n := Node3D.new()
-	n.position = d.o
-	add_child(n)
-	_noeuds[cle] = n
-	decors[cle] = d
-	if not _matieres.has(cle):
-		_matieres[cle] = Maquette.matiere()
-		_lueurs[cle] = Vector3.ONE * 0.3
-	_poser_decor(d, n, _matieres[cle])
-	if cle == "studio":
-		_antenne = _texte("EN DIRECT", 76, Color.WHITE, 0.0072)
-		_antenne.position = Vector3(11.9, 1.74, 0.27)
-		n.add_child(_antenne)
+static func lieu(id: String) -> Array:       # [position, angle en degrés]
+	var p := Partie.place(id)
+	var z: Rect2 = Donnees.SALLES[id.get_slice(":", 0)].zone
+	return [Vector3(z.position.x + p[1], RUE if id.begins_with("parking") else 0.0, z.position.y + p[2]), float(p[3])]
 
 
-func _poser_decor(d: Decor, n: Node3D, mat: ShaderMaterial) -> void:
-	d.m.poser(n, mat)
-	d.e.poser(n, Maquette.matiere(Maquette.CODE_BRILLE), false)
-	d.v.poser(n, Maquette.matiere(Maquette.CODE_VOILE), false)
-	for t in d.textes:
-		var l := _texte(t[0], t[1], t[2], t[5])
-		l.position = t[3]
-		l.rotation.y = t[4]
-		n.add_child(l)
+static func objet(id: String, niveau: int) -> String:
+	return "%s_%d" % [Donnees.modele(Partie.place(id)[0]), niveau]
 
 
-func _texte(s: String, taille: int, col: Color, px := 0.01) -> Label3D:
-	var l := Label3D.new()
-	l.text = s
-	l.font = _police
-	l.font_size = taille
-	l.outline_size = 0
-	l.pixel_size = px
-	l.modulate = col
-	l.shaded = false
-	l.double_sided = false
-	return l
+## Point mesuré depuis un meuble -> point de la carte.
+static func point(id: String, v: Vector3, angle := 0.0) -> Dictionary:
+	var l := lieu(id)
+	return {"p": l[0] + Basis(Vector3.UP, deg_to_rad(l[1])) * v * K, "regard": deg_to_rad(l[1] + angle)}
+
+
+func _poser(id: String) -> MeshInstance3D:
+	if _meubles.has(id):
+		_meubles[id].queue_free()
+	var l := lieu(id)
+	var cle := id.get_slice(":", 0)
+	var o := Objets.poser(objet(id, Partie.niveau(id)), self, _matieres[cle], l[0], l[1], true, K)
+	_meubles[id] = o
+	return o
+
+
+## Les places assises d'un meuble (visiteurs, pause, réunion, public).
+static func sieges(id: String) -> Array:
+	var n := Partie.niveau(id)
+	var r := []
+	if n == 0:
+		return r
+	var s := func(x: float, z: float, a: float, y := 0.0) -> void:
+		var q := point(id, Vector3(x, y, z), a)
+		q.clip = "assis"
+		r.append(q)
+	match Donnees.modele(Partie.place(id)[0]):
+		"sieges":
+			for x in ([-0.72, 0.0, 0.72] if n < 4 else [-0.68, 0.68]):
+				s.call(x, 0.04, 0.0)
+		"canape":
+			var l: float = [1.5, 1.9, 2.2, 2.4][n - 1] - 0.22
+			var m := 2 if n < 3 else 3
+			for i in m:
+				s.call(-l / 2.0 + l / m * (i + 0.5), 0.06, 0.0)
+		"tablecafe":
+			var k: int = [2, 3, 4, 4][n - 1]
+			var d: float = [0.78, 0.86, 0.93, 1.0][n - 1]
+			for i in k:
+				var a := 45.0 + i * 360.0 / k
+				s.call(cos(deg_to_rad(a)) * d, sin(deg_to_rad(a)) * d, -a - 90.0)
+		"gradin":
+			var k: int = [3, 4, 5, 5][n - 1]
+			for g in [1, 2, 2, 3][n - 1]:
+				for i in k:
+					s.call(-1.7 + 3.4 / k * (i + 0.5), 0.55 - g * 0.8, 0.0, 0.0 if n < 3 else 0.07 + g * 0.28)
+		"table":
+			var l: float = [1.9, 2.7, 3.5, 4.3][n - 1]
+			var m := n + 1
+			for i in m:
+				for c in [1, -1]:
+					s.call(-l / 2.0 + l / m * (i + 0.5), c * 0.9, 180.0 if c > 0 else 0.0)
+	return r
+
+
+## Où travaille cet employé ? (siège du bureau, derrière la caméra, sur le plateau…)
+static func poste_de(e: Dictionary) -> Dictionary:
+	var n := Partie.niveau(e.poste)
+	var v := {"bureau": [Vector3(-0.10, 0, 0.66), 180.0, "tape"], "bureauchef": [Vector3(0, 0, 0.78), 180.0, "tape"], "comptoir": [Vector3(-0.15, 0, 0.82), 180.0, "tape"], "console": [Vector3(0, 0, 0.78), 180.0, "console"],
+		"montage": [Vector3(-0.05, 0, 0.68), 180.0, "console"], "atelier": [Vector3(0.05, 0, 0.72), 180.0, "tape"], "camera": [Vector3(0, 0, 0.62), 180.0, "filme"], "presse": [Vector3(0.4, 0, 1.45), 180.0, "charge"], "pliage": [Vector3(-0.2, 0, 0.95), 180.0, "charge"],
+		"menage": [Vector3(0.95, 0, 0.2), 0.0, "debout"], "plateau": [Vector3(0.0 if n < 2 else (-0.52 if e.rang == 0 else 0.52), 0.0 if n < 2 else 0.1, -0.42), 0.0, "tape"]}
+	var q: Array = v[Donnees.modele(Partie.place(e.poste)[0])]
+	var r := point(e.poste, q[0], q[1])
+	r.clip = q[2]
+	return r
+
+
+## Place prise au sol par un meuble, pour que les gens le contournent.
+static func emprise(id: String) -> Array:
+	var n := maxi(Partie.niveau(id), 1)
+	var m := Donnees.modele(Partie.place(id)[0])
+	var l := []
+	match m:
+		"bureau": l = [Rect2(-0.9, -0.38, 1.8, 0.76)]
+		"bureauchef", "comptoir", "console": l = [Rect2(-1.05, -0.45, 2.1, 0.9)]
+		"montage", "atelier": l = [Rect2(-0.95, -0.4, 1.9, 0.8)]
+		"table": l = [Rect2(-(0.3 + 0.45 * (n + 1)), -0.62, 0.6 + 0.9 * (n + 1), 1.24)]
+		"tablecafe": l = [Rect2(-0.5, -0.5, 1.0, 1.0)]
+		"canape": l = [Rect2(-1.2, -0.45, 2.4, 0.9)]
+		"sieges": l = [Rect2(-1.1, -0.35, 2.2, 0.7)]
+		"camera": l = [Rect2(-0.4, -0.4, 0.8, 0.8)]
+		"menage": l = [Rect2(-0.5, -0.3, 1.0, 0.6)]
+		"plateau": l = [Rect2(-3.1, -1.75, 6.2, 0.3), Rect2(-1.2, 0.2, 2.4, 0.8)]
+		"lumiere": l = [Rect2(-0.4, -0.3, 0.8, 0.6)] if n < 3 else [Rect2(-1.6, -0.3, 0.5, 0.6), Rect2(1.1, -0.3, 0.5, 0.6)]
+		"presse": l = [Rect2(-0.9, -0.4, 1.8, 0.8)] if n == 1 else ([Rect2(-1.7, -0.4, 3.2, 0.8)] if n == 2 else [Rect2(-2.3, -0.75, 4.6, 1.5)])
+		_:
+			var b := Objets.boite(objet(id, n))
+			l = [Rect2(b.position.x, b.position.z, b.size.x, b.size.z)]
+	var r := []
+	var o := lieu(id)
+	var a := deg_to_rad(o[1])
+	for q in l:
+		var c: Vector3 = o[0] + Basis(Vector3.UP, a) * Vector3(q.get_center().x, 0, q.get_center().y) * K
+		var t := Vector2(absf(cos(a)) * q.size.x + absf(sin(a)) * q.size.y, absf(sin(a)) * q.size.x + absf(cos(a)) * q.size.y) * K
+		r.append(Rect2(Vector2(c.x, c.z) - t / 2.0, t))
+	return r
 
 
 # ---------------------------------------------------------------- Chemins
@@ -107,24 +177,25 @@ func _case(p: Vector3) -> Vector2i:
 	return Vector2i(int(floor(p.x / PAS)), int(floor(p.z / PAS)))
 
 
-func _refaire_grille() -> void:
+func refaire_grille() -> void:
 	_grille = AStarGrid2D.new()
 	_grille.region = REGION
 	_grille.cell_size = Vector2(PAS, PAS)
 	_grille.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	_grille.update()
-	var tous: Array = _batiment.blocs.duplicate()
-	for cle in decors:
-		tous.append_array(decors[cle].blocs)
-	tous.append_array(_obstacles_dehors)
+	var tous: Array = batiment.obstacles.duplicate()
+	tous.append_array(quartier.obstacles)
+	for cle in Donnees.SALLES:
+		if not Partie.ouverte(cle) and cle != "parking":
+			tous.append(Donnees.SALLES[cle].zone)
+	for id in Partie.d.get("meubles", {}):
+		tous.append_array(emprise(id))
 	for r in tous:
 		# Les murs sont fins : on garde un peu plus d'espace autour pour ne jamais les traverser
 		var mx: float = 0.2 if r.size.x < 0.35 else 0.1
 		var mz: float = 0.2 if r.size.y < 0.35 else 0.1
-		var a := Vector2i(int(ceil((r.position.x - mx) / PAS - 0.5)), int(ceil((r.position.y - mz) / PAS - 0.5)))
-		var b := Vector2i(int(floor((r.end.x + mx) / PAS - 0.5)), int(floor((r.end.y + mz) / PAS - 0.5)))
-		for x in range(a.x, b.x + 1):
-			for z in range(a.y, b.y + 1):
+		for x in range(int(ceil((r.position.x - mx) / PAS - 0.5)), int(floor((r.end.x + mx) / PAS - 0.5)) + 1):
+			for z in range(int(ceil((r.position.y - mz) / PAS - 0.5)), int(floor((r.end.y + mz) / PAS - 0.5)) + 1):
 				if _grille.is_in_boundsv(Vector2i(x, z)):
 					_grille.set_point_solid(Vector2i(x, z), true)
 
@@ -137,28 +208,19 @@ func _case_libre(p: Vector3, vers: Vector3) -> Vector2i:
 	var c := _case(p)
 	if libre(c):
 		return c
-	# La case libre la plus proche, en restant dans la même pièce
-	var mieux := c
+	var mieux := c              # la case libre la plus proche, en restant dans la même pièce
 	var note := 1e9
-	for dx in range(-4, 5):
-		for dz in range(-4, 5):
+	var ici := Batiment.salle_en(p.x, p.z)
+	for dx in range(-5, 6):
+		for dz in range(-5, 6):
 			var q := c + Vector2i(dx, dz)
-			if libre(q) and _piece(Vector3((q.x + 0.5) * PAS, 0, (q.y + 0.5) * PAS)) == _piece(p):
-				var n := Vector2(dx, dz).length() + 0.02 * Vector3((q.x + 0.5) * PAS, 0, (q.y + 0.5) * PAS).distance_to(vers)
+			var w := Vector3((q.x + 0.5) * PAS, 0, (q.y + 0.5) * PAS)
+			if libre(q) and Batiment.salle_en(w.x, w.z) == ici:
+				var n := Vector2(dx, dz).length() + 0.02 * w.distance_to(vers)
 				if n < note:
 					note = n
 					mieux = q
 	return mieux
-
-
-func _piece(p: Vector3) -> String:
-	var q := Vector2(p.x, p.z)
-	if p.x < 0 or p.x > Decor.L or p.z < 0 or p.z > Decor.P:
-		return "dehors"
-	for cle in Decor.PLAN:
-		if Decor.PLAN[cle].has_point(q):
-			return cle
-	return "couloir"
 
 
 ## Liste des points à suivre pour aller de "a" à "b" sans traverser les murs ni les meubles.
@@ -173,8 +235,7 @@ func chemin(a: Vector3, b: Vector3) -> PackedVector3Array:
 				j -= 1
 			i = j
 			pts.append(Vector3((ids[i].x + 0.5) * PAS, 0, (ids[i].y + 0.5) * PAS))
-		# On sort d'abord de derrière le meuble si la ligne droite est bouchée
-		if pts.size() > 0 and not _ligne_libre(a, pts[0]):
+		if pts.size() > 0 and not _ligne_libre(a, pts[0]):     # on sort d'abord de derrière le meuble
 			pts.insert(0, Vector3((ids[0].x + 0.5) * PAS, 0, (ids[0].y + 0.5) * PAS))
 	pts.append(b)
 	return pts
@@ -189,491 +250,637 @@ func _ligne_libre(a: Vector3, b: Vector3) -> bool:
 
 
 func _vue_libre(a: Vector2i, b: Vector2i) -> bool:
-	var n := maxi(absi(b.x - a.x), absi(b.y - a.y)) * 2
+	var n := maxi(absi(b.x - a.x), absi(b.y - a.y)) * 5
 	for i in range(1, n):
-		var t := float(i) / n
-		var q := Vector2(a) + Vector2(0.5, 0.5) + Vector2(b - a) * t
+		var q := Vector2(a) + Vector2(0.5, 0.5) + Vector2(b - a) * float(i) / n
 		if _grille.is_point_solid(Vector2i(int(floor(q.x)), int(floor(q.y)))):
 			return false
 	return true
 
 
 func hauteur(x: float, z: float) -> float:
-	if x > 0.0 and x < Decor.L and z > 0.0 and z < Decor.P + 0.2:
-		return 0.0
-	if absf(x - Decor.ENTREE[0]) < 2.6 and z >= Decor.P:
-		return lerpf(0.0, Decor.RUE, clampf((z - Decor.P - 0.2) / 1.6, 0.0, 1.0))
-	return Decor.RUE
+	return 0.0 if Batiment.dedans(x, z) else RUE
 
 
 func lueur_en(p: Vector3) -> Vector3:
-	var s := _piece(p)
-	if s == "dehors":
-		return Vector3.ONE * 0.04
-	return _lueur_couloir if s == "couloir" else _lueurs[s]
+	return _lueurs[Batiment.salle_en(p.x, p.z)]
 
 
-# ---------------------------------------------------------------- Qui travaille ici
+# ---------------------------------------------------------------- Installation
 
-const TENUES := {
-	"accueil": {"habit": Color("2f5fa8"), "accessoire": "badge", "pantalon": Color("26324a")},
-	"nettoyage": {"habit": Color("2fa39a"), "accessoire": "tablier", "pantalon": Color("23766f")},
-	"technique": {"habit": Color("6b7486"), "accessoire": "casque", "pantalon": Color("3c3c46")},
-	"studio": {"habit": Color("33363f"), "accessoire": "casquette", "pantalon": Color("26324a")},
-	"redaction": {"habit": Color("a23b72"), "accessoire": "badge"},
-	"reunion": {"habit": Color("f1efe8"), "accessoire": "costume", "pantalon": Color("26324a")},
-	"pause": {"habit": Color("f6f4ee"), "accessoire": "tablier", "pantalon": Color("3c3c46")},
-}
-
-
-## Appelé quand une partie commence ou se charge : place tout le monde.
+## Appelé quand une partie commence, se charge ou reprend : tout est remis en place d'un coup.
 func installer() -> void:
 	for k in gens:
 		gens[k].queue_free()
-	for v in visiteurs:
-		v.queue_free()
 	gens = {}
-	visiteurs = []
-	_places_prises = {}
+	for id in _meubles:
+		_meubles[id].queue_free()
+	_meubles = {}
+	_prises = {}
+	_file = {}
 	billets = []
 	for cle in Donnees.SALLES:
-		_construire_salle(cle)
-	_refaire_grille()
-	_ajouter("chef", {"look": 9, "femme": true, "coiffure": 4, "habit": Color("6d3b8f"), "pantalon": Color("26324a"), "peau": Personnage.PEAUX[2], "accessoire": "badge"})
-	_ajouter("presentateur", {"look": 11, "femme": true, "coiffure": 0, "habit": Decor.ROUGE, "pantalon": Color("26324a"), "peau": Personnage.PEAUX[1], "accessoire": "badge"})
-	_ajouter("stagiaire1", {"look": 21, "femme": true, "coiffure": 5, "habit": Color("f2b134"), "peau": Personnage.PEAUX[0]})
-	_ajouter("stagiaire2", {"look": 16, "femme": false, "coiffure": 4, "habit": Color("5d9c59"), "peau": Personnage.PEAUX[4]})
-	directeur = _ajouter("directeur", {"look": 2, "femme": false, "coiffure": 1, "habit": Color("1d2f5c"), "pantalon": Color("1d2f5c"), "accessoire": "costume", "peau": Personnage.PEAUX[1]})
-	for j in Partie.d.journalistes:
-		_ajouter(j.id, {"look": j.look, "femme": j.femme, "accessoire": "gilet"})
-	for s in TENUES:
-		_ajuster_effectif(s, false)
-	var present: bool = Partie.d.minute >= Donnees.ARRIVEE and Partie.d.minute < Donnees.DESCENTE
-	for k in gens:
-		gens[k].placer(_poste(k) if present and not _absent(k) else _maison())
-	for i in VISITEURS_MAX:
-		var g := i * 37 + 5
-		var v := Personnage.new().creer(self, {"look": g, "femme": i % 2 == 0})
-		add_child(v)
-		v.placer(_maison())
-		v.etat = "dehors"
-		visiteurs.append(v)
-	_file = [null, null, null, null]
-	_en_direct = false
-	for e in ["matin", "midi", "soir"]:   # partie reprise en plein journal télévisé
-		var h: int = Donnees.EDITIONS[e].heure
-		if Partie.d.minute >= h and Partie.d.minute < h + Donnees.DUREE_JT:
-			_en_direct = true
-			gens.presentateur.placer(decors.studio.postes[0])
-			gens.presentateur.etat = "jt"
-	if present:   # quelques visiteurs sont déjà là
-		for i in 5:
-			visiteurs[i].placer(_prendre_place(visiteurs[i], ["accueil"], true))
-			visiteurs[i].etat = "attend"
+		if Partie.ouverte(cle):
+			batiment.ouvrir(cle, true)
+		else:
+			batiment.fermer(cle)
+	quartier.parking(Partie.ouverte("parking"))
+	for id in Partie.d.meubles:
+		_poser(id)
+	refaire_grille()
+	for e in Partie.d.equipe:
+		var p := _ajouter(e)
+		p.placer(poste_de(e) if e.etat in ["poste", "ecrit"] else _maison())
+		if e.etat == "pause":
+			p.placer(_place_pause(p))
+			p.etat = "pause"
+	if visiteurs.is_empty():
+		for i in VISITEURS + PUBLIC:
+			var v := Personnage.new().creer(self, {"look": i * 37 + 5, "femme": i % 2 == 0})
+			add_child(v)
+			visiteurs.append(v)
+		invite = Personnage.new().creer(self, {"look": 45, "femme": false})
+		add_child(invite)
+	invite.placer(_maison())
+	for i in visiteurs.size():
+		visiteurs[i].placer(_maison())
+		visiteurs[i].etat = "dehors"
+	en_direct = Partie.programme(Partie.d.minute).genre == "jt"
+	if Partie.est_ouvert() and Partie.d.minute < 1230:
+		for i in 3:
+			_visiteur_arrive(visiteurs[i], true)
+	montrer_places("", "")
 
 
-func _ajouter(cle, o: Dictionary) -> Personnage:
-	var p := Personnage.new().creer(self, o)
+func _ajouter(e: Dictionary) -> Personnage:
+	var p := Personnage.new().creer(self, e)
+	p.infos = e
 	add_child(p)
-	gens[cle] = p
+	gens[e.id] = p
 	return p
 
 
-## Fait apparaître ou partir des employés quand on embauche ou réduit un service.
-func _ajuster_effectif(s: String, marche := true) -> void:
-	var n: int = Partie.d.effectifs[s]
-	for i in 5:
-		var cle := s + str(i)
-		if i < n and not gens.has(cle):
-			var o: Dictionary = TENUES[s].duplicate()
-			var g: int = hash(cle) % 97
-			o.merge({"look": g, "femme": (i + s.length()) % 2 == 0, "peau": Personnage.PEAUX[(g + i) % 6]})
-			var p := _ajouter(cle, o)
-			if marche:
-				p.placer(_maison())
-				p.aller(_poste(cle))
-		elif i >= n and gens.has(cle):
-			var p: Personnage = gens[cle]
-			gens.erase(cle)
-			p.barre = -1.0
-			p.aller(_maison())
-			p.arrive.connect(p.queue_free)
-
-
-func _absent(k) -> bool:
-	if typeof(k) != TYPE_INT:
-		return false
-	var j = Partie.journaliste(k)
-	return j == null or j.etat in ["mission", "mission_nuit", "maison"]
-
-
 func _maison() -> Dictionary:
-	return {"p": Vector3(-6.5 if randf() < 0.5 else 48.0, Decor.RUE, randf_range(30.4, 31.6)), "dehors": true}
+	return {"p": Vector3(-14.0 if randf() < 0.55 else 66.0, RUE, randf_range(46.2, 47.6)), "dehors": true}
 
 
-func _point(cle: String, x: float, z: float, regard := 0.0) -> Dictionary:
-	var r: Rect2 = Decor.PLAN[cle]
-	return {"p": Vector3(r.position.x + x, 0, r.position.y + z), "regard": regard}
-
-
-func _poste(cle) -> Dictionary:
-	if typeof(cle) == TYPE_INT:
-		var rang := 0
-		for j in Partie.d.journalistes:
-			if j.id == cle:
-				break
-			rang += 1
-		return decors.journalistes.postes[mini(rang, decors.journalistes.postes.size() - 3)]
-	var pj: Array = decors.journalistes.postes
-	match cle:
-		"chef": return decors.redaction.postes[0]
-		"presentateur": return decors.redaction.pauses[2]
-		"stagiaire1": return pj[pj.size() - 2]
-		"stagiaire2": return pj[pj.size() - 1]
-		"directeur": return _point("accueil", 6.0, 6.0, 0.3)
-	var s: String = cle.left(cle.length() - 1)
-	var i: int = int(cle.right(1)) + {"studio": 2, "redaction": 1}.get(s, 0)
-	var l: Array = decors[s].postes
-	return l[mini(i, l.size() - 1)]
-
-
-# ---------------------------------------------------------------- Coins pause, sièges
+# ---------------------------------------------------------------- Sièges et déplacements
 
 func _liberer(p: Personnage) -> void:
-	for k in _places_prises.keys():
-		if _places_prises[k] == p:
-			_places_prises.erase(k)
+	for k in _prises.keys():
+		if _prises[k] == p:
+			_prises.erase(k)
 
 
-## Réserve une place libre dans une de ces salles. "assis" : siège obligatoire.
-func _prendre_place(p: Personnage, salles: Array, assis := false, debut := 0) -> Dictionary:
+## Réserve un siège libre parmi ces meubles. {} s'il n'y en a pas.
+func _siege(p: Personnage, noms: Array) -> Dictionary:
 	_liberer(p)
-	var choix := []
-	for s in salles:
-		var l: Array = _batiment.pauses if s == "couloir" else decors[s].pauses
-		for i in range(debut, l.size()):
-			if not _places_prises.has(l[i].p) and (not assis or l[i].assis):
-				choix.append(l[i])
-	if choix.is_empty():
-		return _point("accueil", randf_range(5.0, 7.0), randf_range(6.0, 9.0), PI)
-	var q: Dictionary = choix[randi() % choix.size()]
-	_places_prises[q.p] = p
+	var l := []
+	for id in Partie.d.meubles:
+		if Partie.place(id)[0] in noms:
+			for q in sieges(id):
+				if not _prises.has(q.p):
+					l.append(q)
+	if l.is_empty():
+		return {}
+	var q: Dictionary = l[randi() % l.size()]
+	_prises[q.p] = p
 	return q
 
 
-func _envoyer(k, but: Dictionary, etat := "") -> void:
-	if gens.has(k):
-		var p: Personnage = gens[k]
-		if etat != "flane":
+func _debout(cle: String) -> Dictionary:
+	var z: Rect2 = Donnees.SALLES[cle].zone.grow(-1.6)
+	for i in 12:
+		var p := Vector3(randf_range(z.position.x, z.end.x), 0, randf_range(z.position.y, z.end.y))
+		if libre(_case(p)):
+			return {"p": p, "regard": randf() * TAU, "clip": "debout"}
+	return {"p": Vector3(z.get_center().x, 0, z.get_center().y), "regard": 0.0, "clip": "debout"}
+
+
+func _place_pause(p: Personnage) -> Dictionary:
+	var q := {}
+	if Partie.ouverte("pause"):
+		q = _siege(p, ["tablecafe", "canape"])
+		if q.is_empty():
+			q = _debout("pause")
+			q.clip = "boit"
+	else:
+		q = _siege(p, ["sieges"])
+		if q.is_empty():
+			q = _debout("accueil")
+			q.clip = "boit"
+	if q.clip == "assis":
+		q.clip = "boit_assis"
+	return q
+
+
+func _envoyer(id: int, but: Dictionary, etat := "") -> void:
+	if gens.has(id):
+		var p: Personnage = gens[id]
+		if etat not in ["flane", "pause"]:
 			_liberer(p)
 		p.etat = etat
-		p.aller(but, but.get("porte", false))
+		p.aller(but)
 
 
-func _plus_tard(s: float, k, but: Dictionary) -> void:
+func _au_poste(id: int, porte := false) -> void:
+	var e = Partie.employe(id)
+	if e != null and gens.has(id):
+		var q := poste_de(e)
+		q.porte = porte
+		_envoyer(id, q)
+
+
+func _plus_tard(s: float, f: Callable) -> void:
 	var t := create_tween()
 	t.tween_interval(s / maxf(allure, 0.5))
-	t.tween_callback(_envoyer.bind(k, but))
+	t.tween_callback(f)
 
 
 # ---------------------------------------------------------------- Ce qui se passe dans la partie
 
-func _sur_evenement(nom: String, infos: Dictionary) -> void:
+func _sur_evenement(nom: String, i: Dictionary) -> void:
 	match nom:
-		"arrivee":
-			var i := 0
-			for k in gens:
-				if not _absent(k):
-					_plus_tard(0.3 * i, k, _poste(k))
-					i += 1
-		"descente":
-			var i := 0
-			for k in gens:
-				if gens[k].dehors and not gens[k].occupe():
-					continue
-				_plus_tard(0.22 * i, k, _maison())
-				i += 1
+		"matin":
+			var n := 0
+			for id in gens:
+				_plus_tard(0.35 * n, _au_poste.bind(id))
+				n += 1
+		"soir":
+			en_direct = false
+			var n := 0
+			for id in gens:
+				if not gens[id].dehors:
+					_plus_tard(0.22 * n, _envoyer.bind(id, _maison(), "part"))
+					n += 1
 			for v in visiteurs:
 				_faire_partir(v)
-		"mission":
-			var i: int = infos.id % _vans.size()
-			_envoyer(infos.id, {"p": _vans[i].p + Vector3(-1.6, 0, 0), "dehors": true}, "van%d" % i)
+		"poste": _au_poste(i.id)
+		"pause":
+			if gens.has(i.id):
+				_envoyer(i.id, _place_pause(gens[i.id]), "pause")
+		"terrain":
+			if i.van != "" and _meubles.has(i.van):
+				_envoyer(i.id, {"p": point(i.van, Vector3(-0.4, 0, 1.6)).p, "dehors": true}, "van:" + i.van.get_slice(":", 1))
+			else:
+				_envoyer(i.id, _maison(), "part")
+		"retour":
+			if gens.has(i.id):
+				var p: Personnage = gens[i.id]
+				if i.van != "" and _meubles.has(i.van):
+					_van_rentre(i.van)
+					p.position = point(i.van, Vector3(-0.4, 0, 1.6)).p
+					_plus_tard(2.2, _au_poste.bind(i.id, true))
+				else:
+					p.position = Vector3(5.0 if randf() < 0.5 else 24.0, RUE, 47.0)
+					_au_poste(i.id, true)
+		"embauche":
+			var e = Partie.employe(i.id)
+			_ajouter(e).placer(_maison())
+			if Partie.est_ouvert():
+				gens[i.id].position = Vector3(20.0, RUE, 47.0)
+				_au_poste(i.id)
 		"depart":
-			if gens.has(infos.id):
-				var p: Personnage = gens[infos.id]
+			if gens.has(i.id):
+				var p: Personnage = gens[i.id]
 				_liberer(p)
-				gens.erase(infos.id)
+				gens.erase(i.id)
 				p.aller(_maison())
 				p.arrive.connect(p.queue_free)
-		"retour":
-			var i: int = infos.id % _vans.size()
-			_van_rentre(i)
-			if gens.has(infos.id):
-				gens[infos.id].position = _vans[i].p + Vector3(-1.6, 0, 0)
-				_envoyer(infos.id, _poste(infos.id))
-		"libre":
-			_envoyer(infos.id, _poste(infos.id))
-		"recrue":
-			var j = Partie.journaliste(infos.id)
-			_ajouter(j.id, {"look": j.look, "femme": j.femme, "accessoire": "gilet"}).placer(_maison())
-			_envoyer(j.id, _poste(j.id))
-		"effectif":
-			_ajuster_effectif(infos.salle)
-		"pause":
-			if gens.has(infos.id):
-				var q := _prendre_place(gens[infos.id], ["pause"], true)
-				gens[infos.id].etat = "repos"
-				gens[infos.id].aller(q)
-		"reunion":
-			var i := 0
-			for j in Partie.d.journalistes:
-				if j.etat == "reunion" and i < 8:
-					_envoyer(j.id, decors.reunion.pauses[i], "reunion")
-					i += 1
-			for k in ["stagiaire1", "stagiaire2"]:
-				if i < 8:
-					_envoyer(k, decors.reunion.pauses[i], "reunion")
-					i += 1
-			_envoyer("chef", decors.reunion.pauses[8], "reunion")
-			_envoyer("directeur", _point("reunion", 7.4, 4.6, -PI / 2))
-		"reunion_fin":
-			for k in ["chef", "stagiaire1", "stagiaire2"]:
-				_envoyer(k, _poste(k))
-		"preparation":
-			_envoyer("presentateur", decors.studio.pauses[1], "jt")
-			for i in Partie.d.effectifs.studio:
-				_envoyer("studio%d" % i, _poste("studio%d" % i), "jt")
-			# Le public s'installe
-			var n := 0
-			for v in visiteurs:
-				if v.etat == "dehors" and n < 6:
-					v.etat = "public"
-					v.position = _maison().p
-					v.aller(_prendre_place(v, ["studio"], true, 2))
-					n += 1
-		"antenne_debut":
-			_en_direct = true
-			var place: Dictionary = decors.studio.postes[0]
-			if gens.has("presentateur") and gens.presentateur.position.distance_to(place.p) > 7.0:
-				gens.presentateur.placer(place)      # en retard : l'antenne n'attend pas
-				gens.presentateur.etat = "jt"
+		"meuble": _apparition(i.id)
+		"reparee", "panne": pass
+		"salle":
+			batiment.ouvrir(i.salle)
+			if i.salle == "parking":
+				quartier.parking(true)
+			refaire_grille()
+			var z: Rect2 = Donnees.SALLES[i.salle].zone
+			_confettis(Vector3(z.get_center().x, 0, z.get_center().y), z.size)
+			if camera:
+				camera.montrer(i.salle)
+		"rang":
+			_confettis(Vector3(14.5, 0, 46), Vector2(14, 6))
+		"conference": _reunion()
+		"jt_debut":
+			en_direct = true
+			_remplir_gradins()
+			if i.invite != "":
+				invite.position = Vector3(14.5, 0, 43)
+				var q := {}
+				for id in Partie.d.meubles:
+					if Partie.place(id)[0] == "salon":
+						q = sieges(id)[0]
+				if q.is_empty():
+					q = {"p": Vector3(9.8, 0, 16.4), "regard": -0.6}
+				q.clip = "parle_assis" if q.has("clip") else "parle"
+				invite.aller(q)
+		"emission":
+			en_direct = i.cle != "rediffusion"
+			if i.cle in ["debat", "variete", "culture"]:
+				_remplir_gradins()
 			else:
-				_envoyer("presentateur", place, "jt")
-		"antenne_fin":
-			_en_direct = false
-			_envoyer("presentateur", _poste("presentateur"))
-			for i in Partie.d.effectifs.studio:
-				if gens.has("studio%d" % i):
-					gens["studio%d" % i].etat = ""
-			for v in visiteurs:
-				if v.etat == "public":
-					_faire_partir(v)
-		"client":
-			_client_paye(infos.montant)
-		"travaux":
-			_construire_salle(infos.salle)
-			_refaire_grille()
-			_confettis(infos.salle)
-			for k in gens:   # on se remet à sa place dans la salle refaite
-				if gens[k].visible and not gens[k].occupe() and gens[k].etat == "" and _piece(gens[k].position) == infos.salle:
-					gens[k].aller(_poste(k))
-		"livraison", "bouclage":
-			_camion_t = 0.0
-
-
-## Le directeur (toi) se rend dans la salle que tu touches.
-func visiter(cle: String) -> void:
-	if directeur and _ouvert():
-		var r: Rect2 = Decor.PLAN[cle]
-		var porte: float = Decor.PORTES[cle][0] if Decor.PORTES.has(cle) else 28.0
-		var z := r.position.y + (1.5 if r.position.y > 0.0 else r.size.y - 1.5)
-		_envoyer("directeur", {"p": Vector3(porte, 0, z if cle != "accueil" else 22.0), "regard": 0.4})
-
-
-func _ouvert() -> bool:
-	return Partie.d.minute >= Donnees.ARRIVEE and Partie.d.minute < Donnees.DESCENTE
+				_vider_gradins()
+		"jt_fin":
+			en_direct = false
+			_vider_gradins()
+			if not invite.dehors:
+				invite.aller(_maison())
+			billets.append({"p": Vector3(7.6, 2.0, 15), "texte": "%s téléspectateurs" % Donnees.nombre(i.audience), "t": 0.0, "couleur": Color("ffd75e")})
+		"client": _client_paye(i.montant)
+		"journaux", "impression": quartier.camion()
 
 
 func argent(p: Vector3, montant: float) -> void:
-	billets.append({"p": p, "texte": "+" + Donnees.francs(montant), "t": 0.0})
+	billets.append({"p": p, "texte": "+" + Donnees.francs(montant), "t": 0.0, "couleur": Color("8dff9d")})
 
 
-# ---------------------------------------------------------------- Les visiteurs de l'accueil
+## Conférence de rédaction de 8h30 : tout le monde autour de la table.
+func _reunion() -> void:
+	if not Partie.d.meubles.has("reunion:0"):
+		return
+	for e in Partie.d.equipe:
+		if e.metier in ["journaliste", "redacteur", "commercial"] and e.etat in ["poste", "ecrit"] and gens.has(e.id) and gens[e.id].etat == "":
+			var q := _siege(gens[e.id], ["table"])
+			if q.is_empty():
+				return
+			q = q.duplicate()
+			q.clip = ["parle_assis", "assis", "tape"][randi() % 3]
+			gens[e.id].set_meta("reste", 11.0)
+			_envoyer(e.id, q, "flane")
+
+
+# ---------------------------------------------------------------- Construire : aperçu vert, puis apparition
+
+## Montre les places vides d'une salle ouverte, et le meuble choisi en vert vif.
+func montrer_places(cle: String, id: String) -> void:
+	for k in _fantomes:
+		_fantomes[k].queue_free()
+	_fantomes = {}
+	if _cadre:
+		_cadre.queue_free()
+		_cadre = null
+	apercu = cle
+	choisi = id
+	if cle == "" or not Partie.ouverte(cle):
+		return
+	for i in Donnees.SALLES[cle].places.size():
+		var q := "%s:%d" % [cle, i]
+		if Partie.niveau(q) == 0:
+			var l := lieu(q)
+			_fantomes[q] = Objets.poser(objet(q, 1), self, _mat_choisi if q == id else _mat_fantome, l[0], l[1], false, K)
+	if id != "":            # un cadre lumineux au sol autour de la place choisie
+		var m := Maquette.new()
+		var r: Rect2 = emprise(id)[0]
+		for k in emprise(id):
+			r = r.merge(k)
+		r = r.grow(0.32)
+		var y: float = lieu(id)[0].y + 0.03
+		for c in [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]:
+			var s := Vector2(1 if c.x == r.position.x else -1, 1 if c.y == r.position.y else -1)
+			var t := minf(0.7, minf(r.size.x, r.size.y) * 0.4)
+			m.boite(Vector3(c.x + s.x * t / 2.0, y, c.y), Vector3(t, 0.03, 0.09), Color("35e07a"), 0.0, 1.0)
+			m.boite(Vector3(c.x, y, c.y + s.y * t / 2.0), Vector3(0.09, 0.03, t), Color("35e07a"), 0.0, 1.0)
+		_cadre = m.poser(self, Maquette.matiere(Maquette.CODE_BRILLE), false)
+
+
+## Le meuble acheté apparaît : éclair blanc, petit rebond, nuage de poussière.
+func _apparition(id: String) -> void:
+	if _fantomes.has(id):
+		_fantomes[id].queue_free()
+		_fantomes.erase(id)
+	var o := _poser(id)
+	var cle := id.get_slice(":", 0)
+	var mat := Objets.matiere()
+	mat.set_shader_parameter("lueur", _lueurs[cle])
+	mat.set_shader_parameter("blanc", 1.0)
+	o.material_override = mat
+	o.scale = Vector3.ONE * K * 0.55
+	var t := create_tween()
+	t.tween_property(o, "scale", Vector3.ONE * K * 1.12, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	t.tween_property(o, "scale", Vector3.ONE * K, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	t.parallel().tween_method(func(v): mat.set_shader_parameter("blanc", v), 1.0, 0.0, 0.5)
+	t.tween_callback(func(): if is_instance_valid(o): o.material_override = _matieres[cle])
+	var b := Objets.boite(objet(id, Partie.niveau(id)))
+	_poussiere(lieu(id)[0], maxf(b.size.x, b.size.z) * 0.5 * K)
+	refaire_grille()
+	for e in Partie.d.equipe:      # le siège a pu bouger un peu
+		if e.poste == id and gens.has(e.id) and not gens[e.id].occupe() and gens[e.id].etat == "" and gens[e.id].visible:
+			gens[e.id].placer(poste_de(e))
+
+
+func _poussiere(p: Vector3, r: float) -> void:
+	var c := CPUParticles3D.new()
+	c.position = p + Vector3(0, 0.25, 0)
+	c.one_shot = true
+	c.amount = 22
+	c.lifetime = 0.75
+	c.explosiveness = 0.95
+	c.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	c.emission_sphere_radius = r * 0.7
+	c.direction = Vector3.UP
+	c.spread = 85.0
+	c.initial_velocity_min = 0.8
+	c.initial_velocity_max = 2.0
+	c.gravity = Vector3(0, 0.6, 0)
+	c.damping_min = 1.5
+	c.damping_max = 2.5
+	c.scale_amount_min = 0.6
+	c.scale_amount_max = 1.3
+	var k := Curve.new()
+	k.add_point(Vector2(0, 0.35))
+	k.add_point(Vector2(0.25, 1.0))
+	k.add_point(Vector2(1, 0.0))
+	c.scale_amount_curve = k
+	var s := SphereMesh.new()
+	s.radius = 0.26
+	s.height = 0.52
+	s.radial_segments = 10
+	s.rings = 5
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color("f6f3ec")
+	s.material = mat
+	c.mesh = s
+	c.emitting = true
+	add_child(c)
+	get_tree().create_timer(1.4).timeout.connect(c.queue_free)
+
+
+func _confettis(c: Vector3, t: Vector2) -> void:
+	var p := CPUParticles3D.new()
+	p.position = c + Vector3(0, 4.5, 0)
+	p.one_shot = true
+	p.amount = 90
+	p.lifetime = 2.2
+	p.explosiveness = 0.9
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = Vector3(t.x * 0.4, 0.4, t.y * 0.4)
+	p.gravity = Vector3(0, -2.6, 0)
+	p.initial_velocity_min = 0.5
+	p.initial_velocity_max = 1.8
+	var q := BoxMesh.new()
+	q.size = Vector3(0.2, 0.2, 0.03)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.vertex_color_use_as_albedo = true
+	q.material = mat
+	p.mesh = q
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.33, 0.66, 1.0])
+	g.colors = PackedColorArray([Color("ff7a1a"), Color("ffc93c"), Color("2f6fd6"), Color("3cc46a")])
+	p.color_initial_ramp = g
+	p.emitting = true
+	add_child(p)
+	get_tree().create_timer(2.8).timeout.connect(p.queue_free)
+
+
+# ---------------------------------------------------------------- Visiteurs et public
 
 func _faire_partir(v: Personnage) -> void:
-	if v.etat == "dehors" or v.etat == "part":
+	if v.etat in ["dehors", "part"]:
 		return
 	_liberer(v)
-	var i := _file.find(v)
-	if i >= 0:
-		_file[i] = null
-	v.barre = -1.0
+	for k in _file.keys():
+		if _file[k] == v:
+			_file.erase(k)
 	v.etat = "part"
 	v.aller(_maison())
 
 
-func _guichet(i: int) -> Dictionary:
-	var q: Dictionary = decors.accueil.postes[i]
-	return {"p": q.p + Vector3(0, 0, 1.95), "regard": PI, "pose": "parle"}
+func _visiteur_arrive(v: Personnage, vite := false) -> void:
+	var q := _siege(v, ["sieges"])
+	if q.is_empty():
+		q = _debout("accueil")
+	v.etat = "attend"
+	if vite:
+		v.placer(q)
+	else:
+		v.position = Vector3(-13.0 if randf() < 0.5 else 34.0, RUE, 47.0)
+		v.aller(q)
 
 
 func _client_paye(montant: float) -> void:
-	for i in _file.size():
-		var v = _file[i]
-		if v and v.etat == "guichet" and not v.occupe():
+	for k in _file:
+		var v: Personnage = _file[k]
+		if not v.occupe():
 			argent(v.position + Vector3(0, 1.9, 0), montant)
 			_faire_partir(v)
 			return
-	argent(decors.accueil.postes[0].p + Vector3(0, 1.8, 1), montant)
+	argent(lieu("accueil:0")[0] + Vector3(0.6, 1.8, 0), montant)
 
 
 func _vie_accueil(delta: float) -> void:
 	for v in visiteurs:
 		if v.etat == "part" and v.dehors:
 			v.etat = "dehors"
-	if not _ouvert() or Partie.d.minute > 20 * 60 + 30 or Partie.d.minute < 7 * 60 + 40:
-		if Partie.d.minute > 20 * 60 + 30:
+	var m: int = Partie.d.minute
+	if m < 440 or m > 1235:
+		if m > 1235:
 			for v in visiteurs:
 				if v.etat in ["attend", "guichet"]:
 					_faire_partir(v)
 		return
-	# Un guichet libre appelle quelqu'un qui attend
-	for i in Partie.d.effectifs.accueil:
-		if _file[i] == null and gens.has("accueil%d" % i) and not gens["accueil%d" % i].occupe():
+	for e in Partie.d.equipe:       # un guichet libre appelle quelqu'un
+		if e.metier == "hote" and not _file.has(e.poste) and gens.has(e.id) and not gens[e.id].occupe() and gens[e.id].etat == "":
 			for v in visiteurs:
 				if v.etat == "attend" and not v.occupe():
 					_liberer(v)
-					_file[i] = v
+					_file[e.poste] = v
 					v.etat = "guichet"
-					v.aller(_guichet(i))
+					var q := point(e.poste, Vector3(0.1, 0, -1.05), 0.0)
+					q.clip = "parle"
+					v.aller(q)
 					break
-	_prochain_visiteur -= delta * allure
-	if _prochain_visiteur <= 0.0:
-		var presents := 0
+	_prochain -= delta * allure
+	if _prochain <= 0.0:
+		_prochain = randf_range(2.5, 5.0)
+		var n := 0
 		for v in visiteurs:
 			if v.etat in ["attend", "guichet"]:
-				presents += 1
-		_prochain_visiteur = randf_range(2.0, 4.5)
-		if presents < 4 + int(Partie.d.reputation / 16.0):
-			for v in visiteurs:
-				if v.etat == "dehors":
-					v.position = _maison().p
-					v.etat = "attend"
-					v.aller(_prendre_place(v, ["accueil"], true))
+				n += 1
+		if n < mini(3 + int(Partie.d.rep / 14.0), VISITEURS):
+			for i in VISITEURS:
+				if visiteurs[i].etat == "dehors":
+					_visiteur_arrive(visiteurs[i])
 					break
+
+
+func _remplir_gradins() -> void:
+	for i in range(VISITEURS, visiteurs.size()):
+		var v := visiteurs[i]
+		if v.etat == "dehors":
+			var q := _siege(v, ["gradin"])
+			if q.is_empty():
+				return
+			v.etat = "public"
+			v.position = Vector3(randf_range(14, 15), 0, randf_range(30, 44))
+			v.aller(q)
+
+
+func _vider_gradins() -> void:
+	for v in visiteurs:
+		if v.etat == "public":
+			_faire_partir(v)
 
 
 # ---------------------------------------------------------------- La vie de bureau
 
 func _vie_de_bureau(delta: float) -> void:
-	if not _ouvert():
+	if not Partie.est_ouvert():
 		return
 	_flanerie -= delta * allure
-	var en_balade := 0
-	for k in gens:
-		var p: Personnage = gens[k]
+	var balade := 0
+	for id in gens:
+		var p: Personnage = gens[id]
 		if p.etat == "flane":
-			en_balade += 1
+			balade += 1
 			if not p.occupe():
 				p.set_meta("reste", p.get_meta("reste", 0.0) - delta * allure)
 				if p.get_meta("reste") <= 0.0:
-					_envoyer(k, _poste(k))
-	# Les stagiaires courent partout avec des dossiers
-	for k in ["stagiaire1", "stagiaire2"]:
-		var p: Personnage = gens.get(k)
-		if p and p.etat == "" and not p.occupe() and randf() < delta * allure * 0.35:
-			var s: Array = Donnees.SALLES.keys()
-			_flaner(k, [s[randi() % s.size()]], true, 1.5)
-	if _flanerie > 0.0 or en_balade > 6:
+					_au_poste(id, randf() < 0.3)
+		elif p.etat == "" and not p.occupe() and p.visible:
+			_geste(p)
+	if _flanerie > 0.0 or gens.is_empty() or balade > 2 + gens.size() / 6.0:
 		return
-	_flanerie = randf_range(1.5, 3.5)
-	var cles := gens.keys()
-	var k = cles[randi() % cles.size()]
-	var p: Personnage = gens[k]
-	if p.etat != "" or p.occupe() or p.dehors or typeof(k) == TYPE_STRING and (k.begins_with("accueil") or k == "directeur"):
+	_flanerie = randf_range(1.2, 3.2)
+	var id = gens.keys()[randi() % gens.size()]
+	var p: Personnage = gens[id]
+	var e: Dictionary = p.infos
+	if p.etat != "" or p.occupe() or not p.visible or e.etat not in ["poste", "ecrit"]:
 		return
-	if typeof(k) == TYPE_INT:
-		var j = Partie.journaliste(k)
-		if j == null or j.etat != "libre":
+	if e.metier in ["presentateur", "cadreur", "realisateur"] and (en_direct or Partie.programme(Partie.d.minute + 40).genre == "jt"):
+		return
+	var q := {}
+	if e.metier == "agent":            # une ronde de ménage
+		var l: Array = Partie.d.salles.keys().filter(func(s): return s != "parking")
+		q = _debout(l[randi() % l.size()])
+		q.clip = "menage"
+		p.set_meta("reste", 7.0)
+	elif e.metier == "hote":
+		return
+	else:
+		var choix := []
+		for k in Partie.d.meubles:
+			var m: String = Donnees.modele(Partie.place(k)[0])
+			if m in ["cuisine", "distrib"]:
+				choix.append([k, Vector3(randf_range(-0.5, 0.5), 0, 0.95), "boit"])
+			elif m in ["etagere", "tableau"]:
+				choix.append([k, Vector3(randf_range(-0.6, 0.6), 0, 0.95), "lit"])
+			elif m in ["bureau", "montage", "console"] and k != e.poste:
+				choix.append([k, Vector3(1.0, 0, 1.0), "parle"])
+			elif m == "serveur" and e.metier == "technicien":
+				choix.append([k, Vector3(0, 0, 0.9), "lit"])
+				choix.append([k, Vector3(0, 0, 0.9), "lit"])
+		if choix.is_empty():
 			return
-	if typeof(k) == TYPE_STRING and k.begins_with("nettoyage"):
-		var r: Rect2 = Decor.PLAN.values()[randi() % 8]   # une ronde de ménage
-		p.set_meta("reste", 6.0)
-		_envoyer(k, {"p": Vector3(randf_range(r.position.x + 1, r.end.x - 1), 0, randf_range(r.position.y + 1, r.end.y - 1)), "regard": randf() * TAU, "pose": "tape"}, "flane")
-		return
-	_flaner(k, [["pause"], ["couloir"], ["journalistes"], ["redaction"], ["pause"]][randi() % 5], randf() < 0.3, randf_range(4.0, 9.0))
+		var c: Array = choix[randi() % choix.size()]
+		q = point(c[0], c[1], 180.0)
+		if not libre(_case(q.p)):
+			return
+		q.clip = c[2]
+		p.set_meta("reste", randf_range(4.0, 8.0))
+	q.porte = e.metier != "agent" and randf() < 0.35
+	_envoyer(id, q, "flane")
 
 
-func _flaner(k, salles: Array, porte: bool, duree: float) -> void:
-	var p: Personnage = gens[k]
-	var q := _prendre_place(p, salles).duplicate()
-	q.porte = porte
-	p.set_meta("reste", duree)
-	_envoyer(k, q, "flane")
+## Le geste de chacun à son poste, selon ce qui se passe.
+func _geste(p: Personnage) -> void:
+	var e: Dictionary = p.infos
+	match e.metier:
+		"presentateur": p.jouer("parle_assis" if en_direct else "tape")
+		"cadreur": p.jouer("filme" if en_direct else "debout")
+		"hote": p.jouer("parle_assis" if _file.has(e.poste) and not _file[e.poste].occupe() else "tape")
+		"journaliste": p.jouer("tape" if e.etat == "ecrit" else ("parle_assis" if fmod(_temps + e.id * 3.7, 16.0) < 5.0 else "tape"))
+		"redacteur", "commercial": p.jouer("parle_assis" if fmod(_temps + e.id * 5.1, 14.0) < 7.0 else "tape")
 
 
 ## Barres au-dessus des têtes : le vrai avancement quand il existe, sinon le travail en cours.
 func _barres() -> void:
-	var d: Dictionary = Partie.d
-	for k in gens:
-		var p: Personnage = gens[k]
+	var t := Partie.temps() + Partie._reste
+	for id in gens:
+		var p: Personnage = gens[id]
+		var e: Dictionary = p.infos
 		p.barre = -1.0
-		if p.dehors or p.occupe() or p.etat == "flane":
+		if p.dehors or p.occupe() or p.etat != "" and p.etat != "pause":
 			continue
-		if typeof(k) == TYPE_INT:
-			var j = Partie.journaliste(k)
-			if j and j.etat == "pause":
-				p.barre = j.energie / 100.0
-			continue
-		var i: int = hash(k) % 13
-		if k.begins_with("accueil"):
-			var n := int(k.right(1))
-			if n < _file.size() and _file[n] and _file[n].etat == "guichet" and not _file[n].occupe():
-				p.barre = fposmod(d.clients + n * 0.31, 1.0)
-		elif k == "chef" or k.begins_with("redaction"):
-			if not d.verif.is_empty():
-				p.barre = clampf(float(Partie.temps() - d.verif.debut) / maxf(1, d.verif.fin - d.verif.debut), 0.0, 1.0)
-		elif k == "presentateur" or k.begins_with("studio"):
-			if _en_direct:
-				for e in ["matin", "midi", "soir"]:
-					var h: int = Donnees.EDITIONS[e].heure
-					if d.minute >= h and d.minute <= h + Donnees.DUREE_JT:
-						p.barre = float(d.minute - h) / Donnees.DUREE_JT
-		elif k.begins_with("technique") or k.begins_with("reunion") or k.begins_with("pause") or k.begins_with("nettoyage"):
-			p.barre = fposmod(_temps / 9.0 + i * 0.17, 1.0)
+		if e.etat == "pause":
+			p.barre = clampf(1.0 - (e.fin - t) / 28.0, 0.0, 1.0)
+		elif e.metier == "journaliste":
+			p.barre = clampf(1.0 - (e.fin - t) / 45.0, 0.02, 1.0)
+		elif e.metier in ["presentateur", "cadreur", "realisateur"]:
+			var pr := Partie.programme(Partie.d.minute)
+			if pr.fin > 0 and en_direct:
+				p.barre = clampf((Partie.d.minute + Partie._reste - pr.debut) / (pr.fin - pr.debut), 0.0, 1.0)
+		elif e.metier == "hote":
+			if _file.has(e.poste) and not _file[e.poste].occupe():
+				p.barre = fposmod(Partie.d.clients, 1.0)
+		elif e.metier != "agent":
+			p.barre = fposmod(_temps / 9.0 + id * 0.17, 1.0)
+
+
+# ---------------------------------------------------------------- Véhicules de reportage
+
+func _van_part(id: String) -> void:
+	var o: Node3D = _meubles[id]
+	var p: Vector3 = lieu(id)[0]
+	if _vans.has(id) and _vans[id]:
+		_vans[id].kill()
+	var t := create_tween()
+	_vans[id] = t
+	t.tween_property(o, "position", Vector3(p.x, p.y, 48.6), 1.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	t.tween_property(o, "position", Vector3(p.x + 3.2, p.y, 51.2), 0.6)
+	t.parallel().tween_property(o, "rotation:y", 0.0, 0.6)
+	t.tween_property(o, "position", Vector3(95.0, p.y, 51.2), 3.2)
+	t.tween_callback(o.hide)
+
+
+func _van_rentre(id: String) -> void:
+	var o: Node3D = _meubles[id]
+	var p: Vector3 = lieu(id)[0]
+	if _vans.has(id) and _vans[id]:
+		_vans[id].kill()
+	o.show()
+	o.rotation.y = 0.0
+	o.position = Vector3(p.x - 40.0, p.y, 51.2)
+	var t := create_tween()
+	_vans[id] = t
+	t.tween_property(o, "position", Vector3(p.x + 2.6, p.y, 51.2), 1.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	t.tween_property(o, "position", Vector3(p.x, p.y, 47.6), 0.5)      # marche arrière dans la place
+	t.parallel().tween_property(o, "rotation:y", -PI / 2, 0.5)
+	t.tween_property(o, "position", p, 0.8).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
 # ---------------------------------------------------------------- Chaque image
 
 func _process(delta: float) -> void:
 	if Partie.d.is_empty():
-		allure = 1.0
-		_ambiance(10.5)
-		_rouler(delta)
+		_ambiance(10.0, delta)
 		return
 	var v: int = Partie.vitesse
-	allure = 0.0 if v == 0 or Partie.en_attente else {1: 1.0, 2: 1.7, 4: 2.8}.get(v, 1.0)
-	if allure > 0.0 and Partie.est_nuit():
-		allure = 4.0
-	_ambiance(Partie.d.minute / 60.0)
-	if _antenne:
-		_antenne.modulate = Color("ff5063") if _en_direct and fmod(Time.get_ticks_msec() / 1000.0, 1.0) < 0.7 else Color(1, 1, 1, 0.22)
+	allure = 0.0 if v == 0 or Partie.en_attente else ([0.0, 1.0, 1.6, 2.3][v] * (1.0 if Partie.est_ouvert() else 2.2))
+	_ambiance(Partie.d.minute / 60.0, delta)
+	_projecteurs.visible = en_direct
+	var puls := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 260.0)
+	_mat_fantome.set_shader_parameter("force", 0.16 + 0.05 * puls)
+	_mat_choisi.set_shader_parameter("force", 0.62 + 0.30 * puls)
 	for b in billets:
 		b.t += delta
-	while billets.size() > 0 and billets[0].t > 2.2:
+	while billets.size() > 0 and billets[0].t > 2.4:
 		billets.pop_front()
+	quartier.rouler(delta * allure)
 	if allure <= 0.0:
 		return
 	_temps += delta * allure
-	_rouler(delta * allure)
 	_vie_accueil(delta)
 	_vie_de_bureau(delta)
 	_barres()
-	# Un journaliste arrivé à sa camionnette : elle démarre
-	for k in gens:
-		var p: Personnage = gens[k]
-		if p.etat.begins_with("van") and p.dehors:
-			_van_part(int(p.etat.right(1)))
+	var tous: Array = gens.values()
+	tous.append_array(visiteurs)
+	batiment.animer(tous, delta * maxf(1.0, allure))
+	for id in gens:      # un journaliste arrivé à son véhicule : il démarre
+		var p: Personnage = gens[id]
+		if p.etat.begins_with("van:") and p.dehors:
+			_van_part("parking:" + p.etat.get_slice(":", 1))
 			p.etat = "parti"
 
 
@@ -687,7 +894,7 @@ func _lumiere() -> void:
 	_soleil.directional_shadow_max_distance = 130.0
 	_soleil.shadow_bias = 0.08
 	_soleil.shadow_blur = 1.2
-	_soleil.shadow_opacity = 0.62
+	_soleil.shadow_opacity = 0.6
 	add_child(_soleil)
 	_env = Environment.new()
 	_env.background_mode = Environment.BG_COLOR
@@ -697,11 +904,38 @@ func _lumiere() -> void:
 	add_child(we)
 
 
-func _ambiance(h: float) -> void:
+## Cônes de lumière au-dessus du plateau, pendant le direct.
+func _faisceaux() -> void:
+	var m := Maquette.new()
+	for q in [[4.6, 13.6], [7.6, 13.6], [10.6, 13.6]]:
+		var haut := Vector3(q[0] * 0.75 + 1.9, 5.2, 15.8)
+		for i in 14:
+			var a := TAU * i / 14.0
+			var b := TAU * (i + 1) / 14.0
+			m._tri(haut, Vector3(q[0] + cos(b) * 1.5, 0.1, q[1] + 1.2 + sin(b) * 1.5), Vector3(q[0] + cos(a) * 1.5, 0.1, q[1] + 1.2 + sin(a) * 1.5), Vector3.UP, Vector3.UP, Vector3.UP, Color.WHITE, Color.BLACK, Color.BLACK)
+	_mat_projo = Maquette.matiere(Quartier.CODE_HALO)
+	_mat_projo.set_shader_parameter("force", 0.32)
+	_projecteurs = m.poser(self, _mat_projo, false)
+	_projecteurs.visible = false
+
+
+## La caméra dit jusqu'où les ombres sont utiles.
+func portee_ombres(m: float) -> void:
+	if absf(_soleil.directional_shadow_max_distance - m) > 1.0:
+		_soleil.directional_shadow_max_distance = m
+
+
+## Sans ombres, le jeu est plus léger pour un vieux téléphone.
+func regler_ombres(oui: bool) -> void:
+	_soleil.shadow_enabled = oui
+	_ombres = oui and Engine.get_version_info().minor >= 2 and RenderingServer.get_rendering_device() == null
+
+
+func _ambiance(h: float, delta: float) -> void:
 	# heure, couleur du soleil, force du soleil, couleur d'ambiance, force d'ambiance
-	var clefs := [[0.0, Color("8fa2ff"), 0.10, Color("6f7fd0"), 0.42], [5.2, Color("93a0ff"), 0.12, Color("7a86cf"), 0.44], [6.6, Color("ffc48e"), 0.55, Color("c3b3cf"), 0.5],
-		[8.5, Color("fff1d8"), 0.85, Color("dfe8ff"), 0.52], [13.0, Color("fffaf0"), 0.95, Color("e6ecff"), 0.55], [17.0, Color("ffe2b4"), 0.85, Color("e8dcea"), 0.52],
-		[18.8, Color("ffa066"), 0.5, Color("b49ac6"), 0.46], [20.2, Color("8f9cff"), 0.14, Color("7a80c8"), 0.44], [24.0, Color("8fa2ff"), 0.10, Color("6f7fd0"), 0.42]]
+	var clefs := [[0.0, Color("8fa2ff"), 0.10, Color("6f7fd0"), 0.42], [5.2, Color("93a0ff"), 0.12, Color("7a86cf"), 0.44], [6.6, Color("ffc48e"), 0.60, Color("c9b8cf"), 0.52],
+		[8.5, Color("fff0d2"), 0.95, Color("e2e9ff"), 0.54], [13.0, Color("fff8ea"), 1.05, Color("e8edff"), 0.56], [17.0, Color("ffe0ae"), 0.95, Color("ecdfe8"), 0.54],
+		[18.6, Color("ffa066"), 0.6, Color("c0a4c4"), 0.48], [20.0, Color("8f9cff"), 0.14, Color("7a80c8"), 0.44], [24.0, Color("8fa2ff"), 0.10, Color("6f7fd0"), 0.42]]
 	var a: Array = clefs[0]
 	var b: Array = clefs[1]
 	for i in clefs.size() - 1:
@@ -711,348 +945,72 @@ func _ambiance(h: float) -> void:
 	var t: float = (h - a[0]) / maxf(b[0] - a[0], 0.001)
 	_soleil.light_color = a[1].lerp(b[1], t)
 	_env.ambient_light_color = a[3].lerp(b[3], t)
-	var nuit := clampf(maxf((6.6 - h) / 1.4, (h - 18.2) / 1.6), 0.0, 1.0)
+	var nuit := clampf(maxf((6.6 - h) / 1.4, (h - 18.0) / 1.6), 0.0, 1.0)
 	var soleil := lerpf(a[2], b[2], t)
 	var ciel := lerpf(a[4], b[4], t)
 	if _ombres:
 		# Avec les ombres (Godot 4.2 et plus), le soleil est dessiné dans une deuxième passe :
 		# on répartit la même lumière totale entre les deux passes.
 		var total := pow(ciel + soleil * 0.79, 0.4545)
-		var part := lerpf(0.60, 0.82, nuit)
+		var part := lerpf(0.58, 0.82, nuit)
 		ciel = pow(total * part, 2.2)
 		soleil = pow(total * (1.0 - part), 2.2) / 0.79
 	_soleil.light_energy = soleil
 	_env.ambient_light_energy = ciel
-	_env.background_color = Color("86a873").lerp(Color("26345a"), nuit)
-	# Lumières de l'immeuble : allumées le jour et le soir, éteintes après la descente
-	var ouvert := h >= 6.7 and h < 22.5
-	var chaud := Vector3(1.0, 0.93, 0.8)
-	var froid := Vector3(0.8, 0.88, 1.0)
+	_env.background_color = Color("93b553").lerp(Color("26345a"), nuit)
+	var ouvert := h >= 5.9 and h < 22.6
+	var chaud := Vector3(1.0, 0.92, 0.78)
+	var froid := Vector3(0.78, 0.88, 1.0)
+	var k := 1.0 - exp(-delta * 4.0)
 	for cle in _lueurs:
-		var k := (lerpf(0.10, 1.0, nuit) if ouvert else 0.03)
-		if cle == "accueil" and not ouvert:
-			k = 0.16
-		if cle == "studio" and _en_direct:
-			k += 0.2
-		var but: Vector3 = (froid if cle in ["studio", "technique"] else chaud) * k
-		_lueurs[cle] = _lueurs[cle].lerp(but, 0.06)
-		_matieres[cle].set_shader_parameter("lueur", _lueurs[cle])
-	_lueur_couloir = _lueur_couloir.lerp(chaud * (lerpf(0.08, 0.8, nuit) if ouvert else 0.06), 0.06)
-	_mat_couloir.set_shader_parameter("lueur", _lueur_couloir)
-	_mat_dehors.set_shader_parameter("lueur", Vector3.ONE * 0.02)
-	_mat_fenetres.set_shader_parameter("teinte", Color("6d8fb4").lerp(Color("ffd27a"), nuit))
-	_halos.set_shader_parameter("force", nuit)
+		if cle == "" or cle == "parking":
+			_lueurs[cle] = Vector3.ONE * lerpf(0.0, 0.06, nuit)
+		else:
+			var f := lerpf(0.06, 0.85, nuit) if ouvert else 0.05
+			if cle == "accueil" or cle == "couloir":
+				f = lerpf(0.06, 0.75, nuit) if ouvert else 0.18
+			if cle == "studio":
+				f = maxf(f * 0.75, 0.22)
+				if en_direct:
+					f += 0.18
+			_lueurs[cle] = _lueurs[cle].lerp((froid if cle in ["studio", "technique", "regie", "montage"] else chaud) * f, k)
+		if _matieres.has(cle):
+			_matieres[cle].set_shader_parameter("lueur", _lueurs[cle])
+		for m in batiment.matieres.get(cle, []):
+			m.set_shader_parameter("lueur", _lueurs[cle])
+	quartier.nuit(nuit)
 
 
-# ---------------------------------------------------------------- Dehors : pelouse, rue, parking, quartier
+# ---------------------------------------------------------------- Ce que touche le doigt
 
-var _obstacles_dehors := []
-
-const CODE_TEINTE := """shader_type spatial;
-render_mode unshaded, shadows_disabled;
-uniform vec4 teinte : source_color = vec4(1.0);
-void fragment() { ALBEDO = teinte.rgb; }"""
-const CODE_HALO := """shader_type spatial;
-render_mode unshaded, shadows_disabled, depth_draw_never, blend_add;
-uniform float force = 0.0;
-void fragment() { ALBEDO = vec3(1.0, 0.78, 0.42) * COLOR.r * COLOR.r * force * 0.55; }"""
-
-
-func _arbre(m: Maquette, x: float, z: float, s: float, r: RandomNumberGenerator) -> void:
-	var p := Vector3(x, Decor.RUE, z)
-	var c := Color("5c9a4a").lerp(Color("7fb050"), r.randf())
-	m.cylindre(p, 0.2 * s, 0.13 * s, 1.7 * s, Color("7b5534"), 7)
-	m.boule(p + Vector3(0, 2.6, 0) * s, Vector3(1.2, 1.05, 1.2) * s, c, 10, 7)
-	m.boule(p + Vector3(0.7, 2.15, 0.35) * s, Vector3(0.75, 0.62, 0.7) * s, c.lightened(0.07), 9, 6)
-	m.boule(p + Vector3(-0.6, 2.2, 0.4) * s, Vector3(0.7, 0.6, 0.7) * s, c.darkened(0.08), 9, 6)
-	_obstacles_dehors.append(Rect2(x - 0.3, z - 0.3, 0.6, 0.6))
-
-
-func _dehors() -> void:
-	var m := Maquette.new()
-	var f := Maquette.new()
-	var halo := Maquette.new()
-	var voile := Maquette.new()
-	var r := RandomNumberGenerator.new()
-	r.seed = 12
-	var y := Decor.RUE
-	m.boite(Vector3(20, y - 0.3, 10), Vector3(190, 0.5, 170), Color("8fb072"), 0.0, 1.0)
-	for i in 90:   # touffes d'herbe
-		var q := Vector3(r.randf_range(-40, 80), y - 0.04, r.randf_range(-40, 33))
-		if q.x < -2 or q.z < -2 or q.x > 54:
-			m.boule(q, Vector3(0.5, 0.08, 0.4) * r.randf_range(0.8, 2.2), Color("7da262").lerp(Color("a5c07f"), r.randf()), 7, 3, 0.0, 0.5)
-	# Trottoirs autour de l'immeuble et sur la rue
-	var tr := Color("cfc7b8")
-	m.boite(Vector3(20, y - 0.02, 30.4), Vector3(190, 0.1, 5.0), tr, 0.0, 1.0)
-	m.boite(Vector3(-1.4, y - 0.02, 13.4), Vector3(2.8, 0.1, 30), tr, 0.0, 1.0)
-	m.boite(Vector3(20, y - 0.02, -1.4), Vector3(45, 0.1, 2.8), tr, 0.0, 1.0)
-	for i in 80:
-		m.boite(Vector3(-60 + i * 2.0, y + 0.032, 30.4), Vector3(0.03, 0.006, 4.9), tr.darkened(0.12))
-	m.boite(Vector3(20, y - 0.02, 32.95), Vector3(190, 0.16, 0.2), tr.darkened(0.16))
-	# Route à deux voies
-	m.boite(Vector3(20, y - 0.06, 37.0), Vector3(190, 0.06, 8.0), Color("585d69"), 0.0, 1.0)
-	for i in 46:
-		m.boite(Vector3(-70 + i * 4.0, y - 0.028, 37.0), Vector3(2.0, 0.01, 0.16), Color("f3c74a"))
-	m.boite(Vector3(20, y - 0.028, 33.4), Vector3(190, 0.01, 0.1), Color("eceae2"))
-	m.boite(Vector3(20, y - 0.028, 40.6), Vector3(190, 0.01, 0.1), Color("eceae2"))
-	for i in 7:   # passage piéton devant l'entrée
-		m.boite(Vector3(28.0, y - 0.026, 33.9 + i * 1.03), Vector3(3.0, 0.012, 0.55), Color("f2f0ea"))
-	m.boite(Vector3(20, y - 0.02, 43.0), Vector3(190, 0.12, 4.0), tr, 0.0, 1.0)
-	# Parking à droite
-	m.boite(Vector3(47.2, y - 0.03, 14.0), Vector3(13.6, 0.08, 30), Color("6b707c"), 0.0, 1.0)
-	m.boite(Vector3(47.0, y + 0.0, 31.0), Vector3(5.0, 0.09, 5.0), Color("6b707c"), 0.0, 1.0)
-	for i in 6:
-		m.boite(Vector3(43.2, y + 0.014, 9.2 + i * 3.0), Vector3(4.6, 0.01, 0.12), Color("eceae2"))
-		if i < 5:
-			m.boite(Vector3(51.4, y + 0.014, 3.2 + i * 3.0), Vector3(4.6, 0.01, 0.12), Color("eceae2"))
-	# Réverbères
-	for q in [Vector2(-3.4, 32.2), Vector2(9.0, 32.2), Vector2(20.5, 32.2), Vector2(35.5, 32.2), Vector2(53.0, 32.2), Vector2(53.6, 18.0), Vector2(-3.2, 12.0)]:
-		m.cylindre(Vector3(q.x, y, q.y), 0.1, 0.06, 4.0, Color("39404d"), 7)
-		m.boite(Vector3(q.x + 0.4, y + 4.0, q.y), Vector3(1.0, 0.09, 0.12), Color("39404d"))
-		m.boite(Vector3(q.x + 0.8, y + 3.94, q.y), Vector3(0.44, 0.1, 0.26), Color("e8e4d8"))
-		_obstacles_dehors.append(Rect2(q.x - 0.2, q.y - 0.2, 0.4, 0.4))
-		_halo(halo, Vector3(q.x + 0.8, y + 0.06, q.y), 3.6)
-	_halo(halo, Vector3(28, y + 0.07, 30.6), 4.0)
-	# Arbres et buissons
-	for q in [[-6.0, 27.4, 1.0], [-6.4, 20.5, 1.2], [-5.6, 13.0, 1.05], [-6.8, 5.0, 1.25], [-5.5, -3.5, 1.1], [3.5, -5.6, 1.2], [11.0, -6.4, 1.0], [18.5, -5.4, 1.25], [27.0, -6.2, 1.1],
-			[35.0, -5.6, 1.2], [43.5, -5.0, 1.0], [56.5, 3.0, 1.2], [57.2, 11.5, 1.0], [56.4, 20.0, 1.25], [57.0, 27.0, 1.05], [-12.0, 9.0, 1.4], [-13.5, 23.0, 1.2], [8.0, -12.0, 1.4], [30.0, -13.0, 1.3],
-			[-1.0, 43.2, 1.0], [12.0, 43.4, 1.1], [38.0, 43.2, 1.05], [52.0, 43.4, 1.15]]:
-		_arbre(m, q[0], q[1], q[2], r)
-	for i in 9:
-		for x in [2.0 + i * 2.4]:
-			if x < 24.0:
-				m.boule(Vector3(x, y + 0.1, 28.75), Vector3(0.75, 0.5, 0.34), Color("5f9a4d").lerp(Color("78ad58"), r.randf()), 9, 6, 0.0, 0.6)
-				if i % 2 == 0:
-					for k in 4:
-						m.boule(Vector3(x - 0.4 + k * 0.26, y + 0.5, 28.95), Vector3(0.07, 0.07, 0.07), [Decor.ROUGE, Decor.OR, Decor.BLANC, Color("c93a86")][k], 6, 4)
-	_obstacles_dehors.append(Rect2(1.0, 28.2, 23.0, 1.0))
-	# Totem de la chaîne, kiosque, bancs
-	m.boite(Vector3(34.6, y + 1.5, 29.4), Vector3(2.6, 3.0, 0.4), Color("111826"))
-	m.boite(Vector3(34.6, y + 0.12, 29.4), Vector3(3.0, 0.24, 0.8), Color("cfc7b8"))
-	m.boite(Vector3(34.6, y + 2.95, 29.4), Vector3(2.7, 0.12, 0.5), Decor.ROUGE)
-	_obstacles_dehors.append(Rect2(33.1, 29.0, 3.0, 0.9))
-	var t1 := _texte("EMPIRE\nPRESSE", 150, Decor.OR, 0.0062)
-	t1.line_spacing = -30
-	t1.position = Vector3(34.6, y + 1.75, 29.62)
-	add_child(t1)
-	var t2 := _texte("TÉLÉ ET JOURNAL", 60, Color.WHITE, 0.0056)
-	t2.position = Vector3(34.6, y + 0.62, 29.62)
-	add_child(t2)
-	m.boite(Vector3(15.6, y + 1.15, 30.6), Vector3(2.4, 2.3, 1.6), Color("2f6d5a"))
-	m.boite(Vector3(15.6, y + 2.42, 30.75), Vector3(2.9, 0.2, 2.2), Color("e8b04a"))
-	m.boite(Vector3(15.6, y + 0.95, 31.5), Vector3(2.1, 0.1, 0.5), Decor.BOIS)
-	for i in 5:
-		m.boite(Vector3(14.8 + i * 0.4, y + 1.04, 31.5), Vector3(0.3, 0.06, 0.36), [Decor.BLANC, Color("dfe6ee"), Color("f0dcae")][i % 3])
-		m.boite(Vector3(14.8 + i * 0.4, y + 1.66, 31.42), Vector3(0.32, 0.46, 0.03), [Decor.ROUGE, Decor.BLEU, Decor.OR, Decor.BLANC, Color("c93a86")][i])
-	_obstacles_dehors.append(Rect2(14.2, 29.7, 2.8, 2.2))
-	for x in [5.0, 39.0]:
-		m.boite(Vector3(x, y + 0.45, 29.7), Vector3(2.0, 0.08, 0.5), Decor.BOIS)
-		m.boite(Vector3(x, y + 0.75, 29.46), Vector3(2.0, 0.36, 0.06), Decor.BOIS)
-		for dx in [-0.8, 0.8]:
-			m.boite(Vector3(x + dx, y + 0.22, 29.7), Vector3(0.08, 0.44, 0.44), Decor.NOIR)
-		_obstacles_dehors.append(Rect2(x - 1.1, 29.3, 2.2, 0.8))
-	# Antenne satellite au bord du parking
-	m.cylindre(Vector3(49.5, y, 0.4), 0.7, 0.5, 0.8, Color("8b93a1"), 12)
-	m.cylindre(Vector3(49.5, y + 0.8, 0.4), 0.12, 0.12, 0.9, Decor.NOIR, 8)
-	m.cylindre(Vector3(49.5, y + 1.7, 0.4), 0.15, 1.7, 0.6, Color("eef1f5"), 24, Basis(Vector3(1, 0, -1).normalized(), 0.7))
-	_obstacles_dehors.append(Rect2(48.4, -0.8, 2.4, 2.4))
-	for i in 9:
-		m.cylindre(Vector3(45.0, y + i * 0.8, -1.0), 0.17 - i * 0.012, 0.16 - i * 0.012, 0.8, Decor.ROUGE if i % 2 == 0 else Decor.BLANC, 7)
-	m.boule(Vector3(45.0, y + 7.3, -1.0), Vector3(0.14, 0.14, 0.14), Color("ff4a4a"), 8, 6)
-	# Le quartier autour : des immeubles bas
-	var tons := [Color("d9b99a"), Color("c9c2b4"), Color("b8c4cf"), Color("d8c9a4"), Color("c7a59a"), Color("aebfae")]
-	for q in [[-28, 34 - 42, 14, 12, 6.0], [-28, 8, 13, 13, 4.5], [-28, 24, 14, 12, 7.0], [-10, -24, 15, 12, 5.0], [8, -25, 14, 12, 7.5], [26, -24, 15, 12, 5.5], [44, -22, 14, 12, 8.0],
-			[72, -8, 14, 13, 6.5], [72, 9, 13, 14, 4.6], [72, 25, 13, 11, 7.0], [-24, 54, 15, 13, 3.0], [-5, 54, 16, 13, 2.2], [15, 54, 15, 13, 3.2], [35, 54, 17, 13, 2.0], [56, 54, 16, 13, 3.0]]:
-		var c: Color = tons[r.randi() % tons.size()]
-		var cx: float = q[0]
-		var cz: float = q[1]
-		var h: float = q[4]
-		m.boite(Vector3(cx, y + h / 2, cz), Vector3(q[2], h, q[3]), c, 0.0, 0.88)
-		m.boite(Vector3(cx, y + h + 0.05, cz), Vector3(q[2] - 0.6, 0.12, q[3] - 0.6), c.darkened(0.22), 0.0, 1.0)
-		for k in [[0, -1], [0, 1], [-1, 0], [1, 0]]:
-			m.boite(Vector3(cx + k[0] * (q[2] / 2.0 - 0.15), y + h + 0.25, cz + k[1] * (q[3] / 2.0 - 0.15)), Vector3(q[2] if k[0] == 0 else 0.3, 0.5, q[3] if k[1] == 0 else 0.3), c.lightened(0.12), 0.0, 1.0)
-		m.boite(Vector3(cx + r.randf_range(-3, 3), y + h + 0.7, cz + r.randf_range(-3, 3)), Vector3(2.2, 1.2, 1.6), Color("a8afb9"))
-		m.cylindre(Vector3(cx + r.randf_range(-4, 4), y + h, cz + r.randf_range(-4, 4)), 0.8, 0.8, 1.4, Color("8c9099"), 12)
-		var fy := 1.4
-		while fy < h - 0.6:
-			var fx: float = -q[2] / 2.0 + 1.2
-			while fx < q[2] / 2.0 - 0.6:
-				if r.randf() < 0.75:
-					f.boite(Vector3(cx + fx, y + fy, cz + q[3] / 2.0 + 0.02), Vector3(0.9, 1.0, 0.04), Color.WHITE)
-				fx += 1.9
-			var fz: float = -q[3] / 2.0 + 1.2
-			while fz < q[3] / 2.0 - 0.6:
-				if r.randf() < 0.75:
-					f.boite(Vector3(cx + q[2] / 2.0 + 0.02, y + fy, cz + fz), Vector3(0.04, 1.0, 0.9), Color.WHITE)
-				fz += 1.9
-			fy += 2.0
-	_mat_dehors = Maquette.matiere()
-	m.poser(self, _mat_dehors)
-	_mat_fenetres = Maquette.matiere(CODE_TEINTE)
-	f.poser(self, _mat_fenetres, false)
-	_halos = Maquette.matiere(CODE_HALO)
-	halo.poser(self, _halos, false)
-	# Ombre au pied de l'immeuble
-	voile.quad(Vector3(40.1, y + 0.05, 0.4), Vector3(41.0, y + 0.05, 0.4), Vector3(41.0, y + 0.05, 28.2), Vector3(40.1, y + 0.05, 28.2), Color(0.05, 0.05, 0.12, 0.22))
-	voile.quad(Vector3(0.2, y + 0.05, 28.1), Vector3(26, y + 0.05, 28.1), Vector3(26, y + 0.05, 28.6), Vector3(0.2, y + 0.05, 28.6), Color(0.05, 0.05, 0.12, 0.2))
-	voile.poser(self, Maquette.matiere(Maquette.CODE_VOILE), false)
-	# Voitures garées et voitures qui roulent
-	for q in [[51.4, 4.7, "e4572e"], [51.4, 7.7, "f2f2f2"], [51.4, 13.7, "2e86ab"], [43.4, 22.7, "8d99ae"]]:
-		var n := Node3D.new()
-		n.position = Vector3(q[0], y, q[1])
-		n.rotation.y = PI if q[0] > 47 else 0.0
-		_voiture(n, Color(q[2]))
-		add_child(n)
-		_obstacles_dehors.append(Rect2(q[0] - 2.0, q[1] - 0.9, 4.0, 1.8))
-	for q in [[-20.0, 38.9, 6.2, "e4572e"], [14.0, 38.9, 6.2, "f2f2f2"], [44.0, 38.9, 6.2, "5d9c59"], [60.0, 35.1, -5.4, "2e86ab"], [22.0, 35.1, -5.4, "f2b134"]]:
-		var n := Node3D.new()
-		n.position = Vector3(q[0], y, q[1])
-		n.rotation.y = 0.0 if q[2] > 0 else PI
-		_voiture(n, Color(q[3]))
-		add_child(n)
-		_voitures.append({"n": n, "v": q[2]})
-	# Camionnettes de reportage
-	for i in 3:
-		var n := Node3D.new()
-		var p := Vector3(43.4, y, 10.7 + i * 3.0)
-		n.position = p
-		_camionnette(n)
-		add_child(n)
-		_vans.append({"n": n, "p": p, "tween": null})
-		_obstacles_dehors.append(Rect2(p.x - 1.2, p.z - 0.9, 3.4, 1.8))
-	_camion = Node3D.new()
-	_camion.position = Vector3(-60, y, 35.1)
-	_camion.visible = false
-	var c := Maquette.new()
-	c.boite(Vector3(-0.8, 1.5, 0), Vector3(4.2, 2.2, 2.0), Decor.BLANC)
-	c.boite(Vector3(2.1, 1.1, 0), Vector3(1.5, 1.4, 1.9), Decor.ROUGE)
-	c.boite(Vector3(2.4, 1.5, 0), Vector3(0.96, 0.6, 1.94), Color("35465e"))
-	_roues(c, [-1.9, 2.0], 1.0)
-	c.poser(_camion, _mat_dehors)
-	var t := _texte("LE JOURNAL", 110, Decor.ROUGE, 0.0085)
-	t.position = Vector3(-0.8, 1.55, 1.02)
-	_camion.add_child(t)
-	add_child(_camion)
-
-
-func _halo(m: Maquette, p: Vector3, r: float) -> void:
-	for i in 20:
-		var a := TAU * i / 20.0
-		var b := TAU * (i + 1) / 20.0
-		m._tri(p, p + Vector3(cos(b) * r, 0, sin(b) * r), p + Vector3(cos(a) * r, 0, sin(a) * r), Vector3.UP, Vector3.UP, Vector3.UP, Color.WHITE, Color.BLACK, Color.BLACK)
-
-
-func _roues(m: Maquette, xs: Array, z: float) -> void:
-	for x in xs:
-		for c in [-1, 1]:
-			m.cylindre(Vector3(x, 0.33, z * c - 0.1), 0.33, 0.33, 0.2, Color("1b1d22"), 12, Basis(Vector3.RIGHT, PI / 2))
-			m.cylindre(Vector3(x, 0.33, z * c - 0.115), 0.17, 0.17, 0.23, Color("c9ced6"), 8, Basis(Vector3.RIGHT, PI / 2))
-
-
-func _voiture(n: Node3D, col: Color) -> void:
-	var m := Maquette.new()
-	m.boite(Vector3(0, 0.6, 0), Vector3(3.7, 0.55, 1.6), col)
-	m.boite(Vector3(-0.2, 1.08, 0), Vector3(2.0, 0.5, 1.4), Color("35465e"))
-	m.boite(Vector3(-0.2, 1.36, 0), Vector3(1.8, 0.09, 1.34), col)
-	m.boite(Vector3(1.86, 0.66, 0), Vector3(0.05, 0.16, 1.3), Color("fff2c2"))
-	m.boite(Vector3(-1.86, 0.66, 0), Vector3(0.05, 0.16, 1.3), Color("b3202e"))
-	_roues(m, [-1.15, 1.15], 0.76)
-	m.poser(n, _mat_dehors)
-
-
-func _camionnette(n: Node3D) -> void:
-	var m := Maquette.new()
-	m.boite(Vector3(-0.3, 1.1, 0), Vector3(3.4, 1.5, 1.7), Color("f4f5f7"))
-	m.boite(Vector3(1.7, 0.8, 0), Vector3(0.9, 0.9, 1.66), Color("f4f5f7"))
-	m.boite(Vector3(1.42, 1.45, 0), Vector3(0.12, 0.62, 1.5), Color("35465e"))
-	m.boite(Vector3(0.6, 1.4, 0), Vector3(1.0, 0.5, 1.74), Color("35465e"))
-	m.boite(Vector3(-0.3, 0.72, 0), Vector3(3.42, 0.22, 1.74), Decor.ROUGE)
-	m.cylindre(Vector3(-1.0, 1.85, 0), 0.05, 0.05, 0.34, Decor.NOIR, 6)
-	m.cylindre(Vector3(-1.0, 2.15, 0), 0.08, 0.55, 0.22, Color("e3e8ee"), 16, Basis(Vector3(1, 0, -1).normalized(), 0.6))
-	_roues(m, [-1.2, 1.5], 0.8)
-	m.poser(n, _mat_dehors)
-	var t := _texte("EMPIRE TV", 80, Color("111826"), 0.0062)
-	t.position = Vector3(-0.8, 1.35, 0.9)
-	n.add_child(t)
-
-
-func _rouler(delta: float) -> void:
-	for v in _voitures:
-		v.n.position.x += v.v * delta
-		if absf(v.n.position.x - 20.0) > 62.0:
-			v.n.position.x = 20.0 - signf(v.v) * 62.0
-			v.n.visible = Partie.d.is_empty() or not Partie.est_nuit() or randf() < 0.4
-	if _camion_t >= 0.0:
-		_camion_t += delta
-		_camion.visible = true
-		_camion.position.x = lerpf(-46.0, 20.0, smoothstep(0.0, 3.0, _camion_t)) if _camion_t < 6.0 else lerpf(20.0, 84.0, smoothstep(6.0, 9.0, _camion_t))
-		if _camion_t > 9.1:
-			_camion_t = -1.0
-			_camion.visible = false
-
-
-func _van_part(i: int) -> void:
-	var v: Dictionary = _vans[i]
-	if v.tween:
-		v.tween.kill()
-	var n: Node3D = v.n
-	var t := create_tween()
-	v.tween = t
-	t.tween_property(n, "position", Vector3(47.0, n.position.y, v.p.z), 0.7)
-	t.parallel().tween_property(n, "rotation:y", -PI / 2, 0.8)
-	t.tween_property(n, "position", Vector3(47.0, n.position.y, 35.0), 1.6)
-	t.parallel().tween_property(n, "rotation:y", 0.0, 0.5).set_delay(1.3)
-	t.tween_property(n, "position", Vector3(84.0, n.position.y, 38.9), 1.8)
-	t.tween_callback(n.hide)
-
-
-func _van_rentre(i: int) -> void:
-	var v: Dictionary = _vans[i]
-	if v.tween:
-		v.tween.kill()
-	var n: Node3D = v.n
-	n.show()
-	n.position = v.p
-	n.rotation.y = 0.0
-
-
-# ---------------------------------------------------------------- Divers
-
-func _confettis(cle: String) -> void:
-	var r: Rect2 = Decor.PLAN[cle]
-	var p := CPUParticles3D.new()
-	p.position = Vector3(r.get_center().x, 4.0, r.get_center().y)
-	p.one_shot = true
-	p.amount = 90
-	p.lifetime = 2.0
-	p.explosiveness = 0.9
-	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	p.emission_box_extents = Vector3(r.size.x * 0.4, 0.4, r.size.y * 0.4)
-	p.gravity = Vector3(0, -2.6, 0)
-	p.initial_velocity_min = 0.5
-	p.initial_velocity_max = 1.8
-	var q := BoxMesh.new()
-	q.size = Vector3(0.2, 0.2, 0.03)
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.vertex_color_use_as_albedo = true
-	q.material = mat
-	p.mesh = q
-	var g := Gradient.new()
-	g.offsets = PackedFloat32Array([0.0, 0.33, 0.66, 1.0])
-	g.colors = PackedColorArray([Decor.ROUGE, Decor.OR, Color("2e86ab"), Decor.VERT])
-	p.color_initial_ramp = g
-	p.emitting = true
-	add_child(p)
-	get_tree().create_timer(2.5).timeout.connect(p.queue_free)
+func _au_sol(cam: Camera3D, ecran: Vector2, y: float) -> Vector3:
+	var a := cam.project_ray_origin(ecran)
+	var v := cam.project_ray_normal(ecran)
+	return a + v * ((y - a.y) / v.y) if absf(v.y) > 0.001 else a
 
 
 ## Quelle salle se trouve sous ce point de l'écran ? "" si aucune.
-func salle_sous(camera: Camera3D, ecran: Vector2) -> String:
-	var a := camera.project_ray_origin(ecran)
-	var v := camera.project_ray_normal(ecran)
-	if absf(v.y) < 0.001:
-		return ""
-	var p := a + v * ((0.4 - a.y) / v.y)
-	var s := _piece(p)
+func salle_sous(cam: Camera3D, ecran: Vector2) -> String:
+	var p := _au_sol(cam, ecran, 1.6)            # d'abord les toits des salles fermées
+	var s := Batiment.salle_en(p.x, p.z)
+	if batiment.toits.has(s):
+		return s
+	p = _au_sol(cam, ecran, 0.4)
+	s = Batiment.salle_en(p.x, p.z)
 	return s if Donnees.SALLES.has(s) else ""
+
+
+## Quel meuble (ou place vide, si le menu de la salle est ouvert) est sous le doigt ?
+func place_sous(cam: Camera3D, ecran: Vector2, cle: String) -> String:
+	var p := _au_sol(cam, ecran, 0.5)
+	var mieux := ""
+	var note := 0.9
+	for i in Donnees.SALLES[cle].places.size():
+		var id := "%s:%d" % [cle, i]
+		for r in emprise(id):
+			var q := Vector2(clampf(p.x, r.position.x, r.end.x), clampf(p.z, r.position.y, r.end.y))
+			var d := q.distance_to(Vector2(p.x, p.z)) + (0.1 if Donnees.modele(Partie.place(id)[0]) == "plateau" else 0.0)
+			if d < note:
+				note = d
+				mieux = id
+	return mieux

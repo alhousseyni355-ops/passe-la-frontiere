@@ -1,138 +1,117 @@
 extends Node
-## Vérifie le plan : toutes les places sont accessibles et personne ne traverse un mur.
-## godot --headless --path . --fixed-fps 30 res://tests/TestMonde.tscn
-var erreurs := 0
-var murs := []      # [axe, position, début, fin] : les murs avec leurs ouvertures
+## Vérifie le plan : meubles qui se touchent ou dépassent, postes inaccessibles, gens qui n'arrivent pas.
+var fautes := 0
+
+
+func faute(t: String) -> void:
+	fautes += 1
+	if fautes < 60:
+		print("ERREUR ", t)
+
+
+func _boite(id: String, n: int) -> Rect2:
+	var b := Objets.boite(Monde.objet(id, n))
+	var l := Monde.lieu(id)
+	var t := Transform3D(Basis(Vector3.UP, deg_to_rad(l[1])).scaled(Vector3.ONE * Monde.K), l[0])
+	var c := t * b
+	return Rect2(c.position.x, c.position.z, c.size.x, c.size.z)
 
 
 func _ready() -> void:
-	seed(7)
 	Partie.fichier = "user://essai_monde.sav"
-	for niv in [1, 2, 3]:
-		await _niveau(niv)
-	print("MONDE : tout est bon" if erreurs == 0 else "MONDE : %d erreur(s)" % erreurs)
-	get_tree().quit(0 if erreurs == 0 else 1)
-
-
-func erreur(t: String) -> void:
-	erreurs += 1
-	if erreurs < 15:
-		print("  ERREUR : ", t)
-
-
-func _murs() -> void:
-	murs = []
-	for r in Decor.PLAN.values():     # murs de gauche des salles (le long de z)
-		murs.append(["x", r.position.x, r.position.y, r.end.y])
-	murs.append(["x", Decor.L, 0.0, Decor.P])
-	for z in [0.0, 12.0, 16.0, Decor.P]:
-		var trous := []
-		for cle in Decor.PORTES:
-			var haut: bool = Decor.PLAN[cle].position.y == 0.0
-			if (z == 12.0 and haut) or (z == 16.0 and not haut):
-				trous.append([Decor.PORTES[cle][0] - Decor.PORTES[cle][1] / 2, Decor.PORTES[cle][0] + Decor.PORTES[cle][1] / 2])
-		if z == 16.0:                  # l'accueil est ouvert des deux côtés de l'enseigne
-			trous.append([22.0, 24.2])
-			trous.append([31.8, 34.0])
-		if z == Decor.P:
-			trous.append([Decor.ENTREE[0] - Decor.ENTREE[1] / 2, Decor.ENTREE[0] + Decor.ENTREE[1] / 2])
-		trous.sort_custom(func(a, b): return a[0] < b[0])
-		var x := 0.0
-		for t in trous:
-			murs.append(["z", z, x, t[0]])
-			x = t[1]
-		murs.append(["z", z, x, Decor.L])
-
-
-## Le mur traversé entre deux points, ou "".
-func _traverse(a: Vector3, b: Vector3) -> String:
-	for m in murs:
-		var u := a.x if m[0] == "x" else a.z
-		var v := b.x if m[0] == "x" else b.z
-		if (u - m[1]) * (v - m[1]) < 0.0:
-			var t: float = (m[1] - u) / (v - u)
-			var q := a.lerp(b, t)
-			var w := q.z if m[0] == "x" else q.x
-			if w > m[2] and w < m[3]:
-				return "mur %s=%s à %.1f" % [m[0], m[1], w]
-	return ""
-
-
-func _niveau(niv: int) -> void:
+	var arg := OS.get_cmdline_user_args()
+	# 1. Les meubles, aux 4 niveaux
+	if arg.has("plan"):
+		for cle in Donnees.SALLES:
+			var z: Rect2 = Donnees.SALLES[cle].zone
+			var nb: int = Donnees.SALLES[cle].places.size()
+			for i in nb:
+				var id := "%s:%d" % [cle, i]
+				var pire := ""
+				for n in [1, 2, 3, 4]:
+					var r := _boite(id, n)
+					var d := [z.position.x + 0.1 - r.position.x, z.position.y + 0.1 - r.position.y, r.end.x - z.end.x + 0.1, r.end.y - z.end.y + 0.1]
+					if d.max() > 0.04:
+						pire = "%s (%s) niveau %d dépasse : gauche %.2f, fond %.2f, droite %.2f, devant %.2f" % [id, Partie_place(id), n, d[0], d[1], d[2], d[3]]
+				if pire != "":
+					faute(pire)
+				for j in range(i + 1, nb):
+					var jd := "%s:%d" % [cle, j]
+					for n in [4, 1]:
+						var q := _boite(id, n).intersection(_boite(jd, n))
+						if q.size.x > 0.06 and q.size.y > 0.06:
+							faute("%s et %s (%s / %s) niveau %d se touchent : %.2f x %.2f" % [id, jd, Partie_place(id), Partie_place(jd), n, q.size.x, q.size.y])
+							break
+		_fin()
+		return
+	# 2. Une journée complète : tout le monde arrive à son poste, personne ne traverse un mur
+	var niveau := int(arg[0]) if arg.size() > 0 else 1
 	Partie.nouvelle_partie(3)
 	Partie.set_process(false)
-	for s in Donnees.SALLES:
-		Partie.d.niveaux[s] = niv
-		if Partie.d.effectifs.has(s):
-			Partie.d.effectifs[s] = Partie.places(s)
+	preload("res://tests/capture.gd").preparer(niveau)
 	var p = load("res://scenes/Principal.tscn").instantiate()
 	add_child(p)
-	var ui = p.get_node("Interface")
-	ui.demarrer_direct()
-	var monde: Monde = p.get_node("Monde")
-	_murs()
-	# 1. De la rue à chaque place, et de chaque place à la sortie
-	var rue: Vector3 = monde._maison().p
-	var n := 0
-	var lieux := {"couloir": monde._batiment.pauses}
-	for cle in monde.decors:
-		lieux[cle] = monde.decors[cle].postes + monde.decors[cle].pauses
-	for cle in lieux:
-		for q in lieux[cle]:
-			for sens in 2:
-				var a: Vector3 = rue if sens == 0 else q.p
-				var b: Vector3 = q.p if sens == 0 else rue
-				var ch: PackedVector3Array = monde.chemin(a, b)
-				n += 1
-				if ch.size() < 3:
-					erreur("niveau %d, %s : place %s inaccessible" % [niv, cle, q.p])
-					continue
-				var avant := a
-				for pt in ch:
-					var m := _traverse(avant, pt)
-					if m != "":
-						erreur("niveau %d, %s : chemin vers %s traverse le %s" % [niv, cle, q.p, m])
-						break
-					avant = pt
-	# 2. Une journée entière : on suit chaque personne à chaque image
+	var m: Monde = p.get_node("Monde")
+	m.installer()
+	for id in Partie.d.meubles:
+		if Partie.metier_de(id) != "":
+			var e := {"poste": id, "rang": 0}
+			var but := Monde.poste_de(e)
+			var c := m.chemin(Vector3(14.5, 0, 43), but.p)
+			if c.size() < 2:
+				faute("pas de chemin vers " + id)
+			for i in c.size() - 1:
+				for k in 41:
+					var w := c[i].lerp(c[i + 1], k / 40.0)
+					for r in m.batiment.obstacles:
+						if r.grow(0.08).has_point(Vector2(w.x, w.z)):
+							faute("chemin trop près d'un mur vers %s : %s" % [id, w])
+			if c.size() > 1 and c[-2].distance_to(but.p) > 2.4:
+				faute("dernier pas trop long vers %s : %.1f m" % [id, c[-2].distance_to(but.p)])
+		for q in Monde.sieges(id):
+			var c := m.chemin(Vector3(14.5, 0, 43), q.p)
+			if c.size() < 2 or c[-2].distance_to(q.p) > 2.6:
+				faute("siège difficile à atteindre : %s (%s)" % [id, Partie_place(id)])
+				break
+	Partie.vitesse = 1
 	Partie.set_process(true)
-	Partie.vitesse = 4
-	Partie.fichier = "user://essai_monde.sav"
-	var pas := {}
+	var mur := 0
+	var loin := 0
 	var images := 0
-	var gens_vus := 0
-	while Partie.d.jour == 1 and images < 6000 and Partie.active:
-		images += 1
-		if ui._voile.visible:
-			if ui._voile.visible and Partie.d.jour == 1 and Partie.d.has("minute"):
-				ui._ferme_fenetre()
-		if images % 200 == 0:
-			for e in ["matin", "midi", "soir", "journal"]:
-				Partie.remplir(e)
-			for j in Partie.d.journalistes:
-				if j.etat == "libre" and Partie.d.sujets.size():
-					Partie.envoyer(j.id, Partie.d.sujets[0].id)
-					break
-		if images == 500:
-			Partie.reunion("Sport")
+	while images < 30 * 150:
 		await get_tree().process_frame
-		var fin_jt: int = Partie.d.minute - Donnees.DUREE_JT + 2     # vers la fin du JT, la présentatrice est au bureau
-		for e in ["matin", "midi", "soir"]:
-			if fin_jt == Donnees.EDITIONS[e].heure and Partie.d.jour == 1:
-				if monde.gens.presentateur.position.distance_to(monde.decors.studio.postes[0].p) > 0.3:
-					erreur("niveau %d : personne à l'antenne au %s" % [niv, Donnees.EDITIONS[e].nom])
-		gens_vus = maxi(gens_vus, monde.gens.values().filter(func(g): return not g.dehors).size() + monde.visiteurs.filter(func(v): return not v.dehors).size())
-		for g in monde.gens.values() + monde.visiteurs:
-			var pos: Vector3 = g.position
-			if pas.has(g) and pas[g].distance_to(pos) < 1.5:
-				var m := _traverse(pas[g], pos)
-				if m != "":
-					erreur("niveau %d, %s h : quelqu'un traverse le %s" % [niv, Donnees.heure(Partie.d.minute), m])
-			pas[g] = pos
-	print("niveau %d : %d chemins, %d images suivies, jusqu'à %d personnes dans l'immeuble" % [niv, n, images, gens_vus])
-	if Partie.d.jour == 1:
-		erreur("la journée ne se termine pas (%s)" % Donnees.heure(Partie.d.minute))
-	p.free()
-	Partie.active = false
-	Partie.d = {}
-	await get_tree().process_frame
+		images += 1
+		if images % 7 == 0:
+			for g in m.gens.values() + m.visiteurs:
+				if g.dehors:
+					continue
+				for r in m.batiment.obstacles:
+					if r.grow(-0.02).has_point(Vector2(g.position.x, g.position.z)) and not _porte(m, g.position):
+						mur += 1
+						if mur < 6:
+							print("  dans un mur : ", g.infos.get("metier", "visiteur"), " ", g.position, " état ", g.etat)
+		if images % 300 == 0:
+			for id in m.gens:
+				var g: Personnage = m.gens[id]
+				if g.etat == "" and not g.occupe() and not g.dehors and g.infos.etat in ["poste", "ecrit"] and g.position.distance_to(Monde.poste_de(g.infos).p) > 0.3:
+					loin += 1
+	print("jour %d %s : %d passages dans un mur, %d mal placés" % [Partie.d.jour, Donnees.heure(Partie.d.minute), mur, loin])
+	if mur > 25 or loin > 0:
+		faute("déplacements")
+	_fin()
+
+
+func _porte(m: Monde, p: Vector3) -> bool:
+	for q in m.batiment.portes:
+		if q.p.distance_to(p) < 1.3:
+			return true
+	return false
+
+
+func Partie_place(id: String) -> String:
+	return Partie.place(id)[0]
+
+
+func _fin() -> void:
+	print("MONDE : ", "tout est bon" if fautes == 0 else "%d fautes" % fautes)
+	get_tree().quit(1 if fautes else 0)

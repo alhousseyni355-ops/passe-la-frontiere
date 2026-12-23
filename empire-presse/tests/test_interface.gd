@@ -1,21 +1,20 @@
 extends Node
 ## Joue une vraie partie en appuyant sur les boutons, comme avec le doigt.
-## godot --headless --path . --fixed-fps 60 res://tests/TestInterface.tscn
+## godot --headless --path . --fixed-fps 60 res://tests/TestInterface.tscn -- 0      (0 à 3 : taille de l'écran)
 var ui: Interface
 var erreurs := 0
 
 
 func _ready() -> void:
 	seed(4)
-	Partie.fichier = "user://essai_interface.sav"
-	var formats := [Vector2i(1280, 720), Vector2i(393, 700), Vector2i(780, 360)]
+	var formats := [Vector2i(360, 640), Vector2i(393, 852), Vector2i(820, 1180), Vector2i(1280, 720)]
 	var a := OS.get_cmdline_user_args()
-	if a.size() > 0:   # un seul format : -- 0, 1 ou 2
-		formats = [formats[int(a[0])]]
-		Partie.fichier = "user://essai_interface%s.sav" % a[0]
-	for f in formats:
-		get_window().size = f
-		await _partie(f)
+	var n := int(a[0]) if a.size() > 0 else 0
+	Partie.fichier = "user://essai_interface%d.sav" % n
+	if FileAccess.file_exists(Partie.fichier):
+		DirAccess.remove_absolute(Partie.fichier)
+	get_window().size = formats[n]
+	await _partie(formats[n])
 	print("INTERFACE : tout est bon" if erreurs == 0 else "INTERFACE : %d erreur(s)" % erreurs)
 	get_tree().quit(0 if erreurs == 0 else 1)
 
@@ -23,7 +22,8 @@ func _ready() -> void:
 func verifie(ok: bool, quoi: String) -> void:
 	if not ok:
 		erreurs += 1
-		print("  ERREUR : ", quoi)
+		if erreurs < 30:
+			print("  ERREUR : ", quoi)
 
 
 func attendre(n := 4) -> void:
@@ -43,12 +43,13 @@ func texte_de(b: Node) -> String:
 	var t: String = b.text if b is Button or b is Label else ""
 	for c in b.get_children():
 		t += " " + texte_de(c)
-	return t
+	return t.strip_edges()
 
 
-func appuyer(debut: String, ou: Node = null, n := 0) -> bool:
+## Appuie sur le bouton qui contient ce texte.
+func appuyer(quoi: String, ou: Node = null, n := 0) -> bool:
 	for b in boutons(ou if ou else ui.racine):
-		if texte_de(b).strip_edges().begins_with(debut) and not b.disabled:
+		if quoi in texte_de(b) and not b.disabled:
 			if n > 0:
 				n -= 1
 				continue
@@ -60,9 +61,9 @@ func appuyer(debut: String, ou: Node = null, n := 0) -> bool:
 			ui.camera.salle_touchee.connect(note)
 			await toucher(b.get_global_rect().get_center())
 			ui.camera.salle_touchee.disconnect(note)
-			verifie(recu.is_empty(), "le bouton « %s » laisse passer le toucher vers %s" % [debut, recu])
+			verifie(recu.is_empty(), "le bouton « %s » laisse passer le toucher vers %s" % [quoi, recu])
 			return true
-	verifie(false, "bouton introuvable : %s (menu ouvert : « %s » %s)" % [debut, ui.ouvert, ui.vue])
+	verifie(false, "bouton introuvable : %s (menu ouvert : %s)" % [quoi, ui.vue])
 	return false
 
 
@@ -71,184 +72,187 @@ func toucher(p: Vector2) -> void:
 		var e := InputEventMouseButton.new()
 		e.button_index = MOUSE_BUTTON_LEFT
 		e.pressed = appui
+		e.button_mask = MOUSE_BUTTON_MASK_LEFT if appui else 0
 		e.position = p
 		e.global_position = p
 		get_viewport().push_input(e, true)
 		await attendre(2)
-	await attendre(18)
+	await attendre(24)
 
 
-func debordements(ou: String) -> void:
+func _controles(n: Node, l := []) -> Array:
+	for c in n.get_children():
+		if c is Control and c.is_visible_in_tree():
+			l.append(c)
+			_controles(c, l)
+	return l
+
+
+## Rien ne sort de l'écran, rien n'est coupé, tout se touche facilement.
+func verifier_ecran(ou: String) -> void:
+	await attendre(4)
 	var ecran := ui.racine.get_global_rect().grow(1.0)
-	for b in boutons(ui.racine):
+	for b in _controles(ui.racine):
 		var r: Rect2 = b.get_global_rect()
-		verifie(r.position.x >= ecran.position.x and r.end.x <= ecran.end.x, "%s : « %s » sort de l'écran" % [ou, texte_de(b)])
-		if not ui._defile.is_ancestor_of(b):
-			verifie(r.end.y <= ecran.end.y and r.position.y >= 0, "%s : « %s » trop haut ou trop bas" % [ou, texte_de(b)])
-		verifie(r.size.x >= 38 and r.size.y >= 40, "%s : « %s » trop petit" % [ou, texte_de(b)])
+		if b is Button:
+			verifie(r.position.x >= ecran.position.x and r.end.x <= ecran.end.x, "%s : « %s » sort de l'écran" % [ou, texte_de(b)])
+			verifie(r.size.x >= 40 and r.size.y >= 42, "%s : « %s » trop petit" % [ou, texte_de(b)])
+			if not ui._defile.is_ancestor_of(b):
+				verifie(r.end.y <= ecran.end.y and r.position.y >= 0, "%s : « %s » trop haut ou trop bas (%s)" % [ou, texte_de(b), r])
+			for c in _controles(b):          # le contenu reste dans le bouton
+				if not (c is ProgressBar) and not (c.get_parent() is PanelContainer) and not (c is PanelContainer):
+					verifie(b.get_global_rect().grow(2.0).encloses(c.get_global_rect()), "%s : « %s » déborde de son bouton (%s dans %s)" % [ou, texte_de(b), c.get_global_rect(), r])
+		elif b is Label and b.clip_text and b.text != "":
+			var l: float = b.get_theme_font("font").get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, b.get_theme_font_size("font_size")).x
+			verifie(l <= b.size.x + 1.0, "%s : texte coupé « %s » (%d au lieu de %d)" % [ou, b.text, b.size.x, l])
+	if ui._panneau.visible:
+		var bas: float = ui._entete.get_global_rect().end.y
+		verifie(bas <= ui._panneau.get_global_rect().end.y, "%s : la fiche dépasse du menu" % ou)
+	if ui._voile.visible:
+		verifie(ecran.encloses(ui._fenetre.get_global_rect()), "%s : fenêtre trop grande %s" % [ou, ui._fenetre.get_global_rect()])
 
 
 func _partie(f: Vector2i) -> void:
-	print("Écran ", f)
-	Partie.active = false
-	Partie.d = {}
+	print("Écran ", f, " -> ", get_viewport().get_visible_rect().size)
 	var p = load("res://scenes/Principal.tscn").instantiate()
 	add_child(p)
 	ui = p.get_node("Interface")
-	await attendre(6)
-	debordements("menu")
-	await appuyer("Comment jouer")
-	debordements("aide")
-	await appuyer("Compris")
-	await appuyer("Nouvelle partie")
-	if ui._voile.visible:
-		await appuyer("Sûr")
-	verifie(Partie.active and not ui._voile.visible, "la partie démarre")
+	await attendre(8)
 	Partie.set_process(false)
-	while Partie.d.minute < 425:
-		Partie.avancer_minute()
-	# Sujets
-	await appuyer("Sujets")
-	verifie(ui.ouvert == "sujets", "onglet Sujets")
-	await appuyer("Envoyer quelqu'un")
-	debordements("choix du journaliste")
-	await appuyer("Envoyer", ui._contenu)
-	verifie(Partie.d.journalistes.any(func(j): return j.etat == "mission"), "un journaliste part")
-	await appuyer("Faire la réunion")
-	debordements("réunion")
-	await appuyer(Donnees.THEMES[0], ui._contenu)
-	verifie(Partie.d.reunion_faite, "réunion faite")
-	# Éditions
-	await appuyer("Éditions")
-	await appuyer("Ouverture")
-	debordements("choix du reportage")
-	await appuyer("Choisir", ui._contenu)
-	verifie(Partie.d.grille.matin.reportages[0] >= 0, "reportage placé")
-	await appuyer("Remplir automatiquement", ui._contenu)
-	# Pub
-	await appuyer("Pub", ui._bas)
-	await appuyer("Signer", ui._contenu)
-	verifie(Partie.d.contrats.size() == 1, "contrat signé")
-	await appuyer("Éditions")
-	await appuyer("Pub", ui._contenu)
-	debordements("choix de la pub")
-	await appuyer("Choisir", ui._contenu)
-	verifie(Partie.d.grille.matin.pub >= 0, "pub placée")
-	# Un journaliste rentre : on vérifie son reportage
-	while Partie.d.minute < 900 and Partie.d.reportages.all(func(r): return r.verifie):
-		Partie.avancer_minute()
-		if ui._voile.visible:
-			await attendre(2)
-			await toucher(boutons(ui._voile)[0].get_global_rect().get_center())
-	await attendre(20)
-	await appuyer("Vérifier", ui._contenu)
-	verifie(not Partie.d.verif.is_empty(), "vérification lancée")
-	# Équipe
-	await appuyer("Équipe")
-	debordements("équipe")
-	var avant: int = Partie.d.journalistes.size()
-	if avant < Partie.places_journalistes():
-		await appuyer("Recruter")
-		verifie(Partie.d.journalistes.size() == avant + 1, "recrutement")
-	avant = Partie.d.journalistes.size()
-	await appuyer("Renvoyer")
-	verifie(Partie.d.journalistes.size() == avant, "renvoi confirmé avant")
-	await appuyer("Sûr")
-	verifie(Partie.d.journalistes.size() == avant - 1, "renvoi")
-	# Gestion
-	await appuyer("Gestion")
-	debordements("gestion")
-	var postes: int = Partie._somme(Partie.d.effectifs)
-	await appuyer("Recruter")
-	verifie(Partie._somme(Partie.d.effectifs) == postes + 1, "un employé recruté dans un service")
-	await appuyer("Réduire")
-	verifie(Partie._somme(Partie.d.effectifs) == postes, "service réduit")
-	await appuyer("Améliorer")
-	verifie(Partie.d.niveaux.values().any(func(n): return n > 1), "amélioration")
-	await appuyer("Bilan")
-	debordements("bilan")
-	ui.fermer()
+	verifie(Partie.active and ui.vue.is_empty() and not ui._voile.visible, "la partie démarre sans menu")
+	await verifier_ecran("départ")
+	# 1. On touche la Rédaction dans le décor, comme le guide le demande
+	await attendre(60)
+	var c: Vector2 = Donnees.SALLES.redaction.zone.get_center()
+	await toucher(ui.camera.unproject_position(Vector3(c.x, 0.4, c.y)))
+	verifie(ui.vue.get("cle", "") == "redaction", "toucher la Rédaction ouvre sa fiche (%s)" % ui.vue)
+	verifie(Partie.place(ui.vue.id)[0] == "bureau_j" and Partie.niveau(ui.vue.id) == 0, "le guide choisit un bureau libre")
+	verifie(ui.monde._fantomes.has(ui.vue.id), "aperçu vert visible")
+	await verifier_ecran("fiche de la Rédaction")
+	var avant: float = Partie.d.argent
+	await appuyer("Construire ·")
+	verifie(Partie.d.meubles.size() == 8 and Partie.d.argent < avant, "bureau construit")
+	verifie(Partie.d.tuto == 1, "étape 1 du guide")
+	# 2. Recruter
+	await appuyer("Recruter", ui._entete)
+	await verifier_ecran("recrutement")
+	await appuyer("Recruter", ui._contenu)
+	verifie(Partie.d.equipe.size() == 6 and Partie.d.tuto == 2, "journaliste recruté")
+	# On touche un meuble dans la salle
 	await attendre(40)
-	# Toucher chaque salle dans l'immeuble
-	for cle in Donnees.SALLES:
-		ui.camera.montrer(cle)
-		await attendre(60)
-		var vue3d: Rect2 = ui.camera.zone
-		var ecran := ui.racine.size
-		var centre := Vector2(vue3d.get_center().x * ecran.x, vue3d.get_center().y * ecran.y)
-		var recu := []
-		var note := func(c): recu.append(c)
-		ui.camera.salle_touchee.connect(note)
-		await toucher(centre)
-		ui.camera.salle_touchee.disconnect(note)
-		verifie(recu == [cle], "toucher %s donne %s" % [cle, recu])
+	var q := ui.camera.unproject_position(Monde.lieu("redaction:0")[0] + Vector3(0, 0.6, 0))
+	if ui.portrait:
+		await toucher(q)
+		verifie(ui.vue.get("id", "") == "redaction:0", "toucher un bureau le choisit (%s)" % ui.vue)
+	await toucher(ui._p_fermer.get_global_rect().get_center())
+	verifie(ui.vue.is_empty(), "la croix ferme le menu")
+	# 3. Programmes
+	await appuyer("Programmes", ui._bas)
+	await verifier_ecran("programmes")
+	await appuyer(Partie.d.sujets[1].titre)
+	verifie(Partie.d.sujet == 1, "sujet choisi")
+	await appuyer("10:30")
+	await verifier_ecran("choix d'émission")
+	await appuyer("Éducation")
+	verifie(Partie.d.grille[1] == "education" and Partie.d.tuto == 3, "émission programmée")
+	# 4. Le bouton Voir du guide mène à la caméra
+	ui.fermer()
+	await attendre(12)
+	await appuyer("Voir", ui._guide)
+	verifie(ui.vue.get("id", "") == "studio:1", "le guide montre la caméra (%s)" % ui.vue)
+	await appuyer("Améliorer")
+	verifie(Partie.niveau("studio:1") == 2 and Partie.d.tuto == 4, "caméra améliorée")
+	while Partie.d.minute < 610:
+		Partie.avancer()
+	await attendre(12)
+	verifie(ui._voile.visible, "fenêtre de fin du guide")
+	await verifier_ecran("fin du guide")
+	await appuyer("C'est parti")
+	verifie(not ui._voile.visible and not Partie.en_attente, "la fenêtre se ferme")
+	# Les occasions
+	for g in Donnees.OCCASIONS:
+		Partie.d.occasions = []
+		Partie.proposer(g)
+		await attendre(12)
+		verifie(ui._droite.get_child_count() == 1, "occasion visible : " + g)
 		ui.fermer()
-	# Vitesse, puis trois jours entiers à toute allure avec toutes les fenêtres
-	await toucher(ui._vitesses[3][0].get_global_rect().get_center())
-	verifie(Partie.vitesse == 4, "vitesse x4")
-	await toucher(ui._vitesses[0][0].get_global_rect().get_center())
-	verifie(Partie.vitesse == 0, "pause")
-	var jour: int = Partie.d.jour
-	var tours := 0
-	while Partie.d.jour < jour + 3 and tours < 9000 and Partie.active:
-		tours += 1
-		if ui._voile.visible:
+		await attendre(4)
+		await toucher(ui._droite.get_child(0).get_global_rect().get_center())
+		await verifier_ecran("occasion " + g)
+		await appuyer(Donnees.OCCASIONS[g].accepte)
+		verifie(Partie.d.occasions.is_empty() and not ui._voile.visible, "occasion acceptée : " + g)
+	# Vitesse
+	for i in 4:
+		await toucher(ui._vitesses[i][0].get_global_rect().get_center())
+		verifie(Partie.vitesse == i, "vitesse %d" % i)
+	# Tous les menus, au début puis avec un grand immeuble
+	for niveau in [0, 2, 4]:
+		if niveau > 0:
+			preload("res://tests/capture.gd").preparer(niveau)
+			ui.monde.installer()
+			Partie.d.pannes["studio:1"] = Partie.temps() + 500
+			while Partie.d.minute < 1000 + niveau:
+				Partie.avancer()
+			for i in 3:
+				Partie.d.histo.append({"jour": i + 1, "r": 5e5, "p": 7e5 * i, "pic": 0.0, "rep": 9.0, "net": 5e5 - 7e5 * i})
+			while ui._voile.visible:
+				await appuyer("Continuer")
+		for o in Interface.ONGLETS:
+			await appuyer(o[1], ui._bas) if ui._bas.visible else ui.ouvrir({"type": o[0]})
+			verifie(ui.vue.type == o[0], "menu " + o[1])
+			await verifier_ecran("%s, niveau %d" % [o[1], niveau])
+			ui.fermer()
 			await attendre(2)
-			debordements("fenêtre")
-			var b := boutons(ui._voile)
-			await toucher(b[0].get_global_rect().get_center())
-			continue
-		Partie.avancer_minute()
-		if tours % 20 == 0:
-			for k in ["matin", "midi", "soir", "journal"]:
-				Partie.remplir(k)
-			await get_tree().process_frame
-	verifie(Partie.d.jour >= jour + 3, "trois jours passent (jour %d)" % Partie.d.jour)
-	for o in Interface.ONGLETS:
-		ui.ouvrir(o[0])
-		await attendre(6)
-		debordements(o[1])
-	print("  jour %d, %s, réputation %d" % [Partie.d.jour, Donnees.francs(Partie.d.argent), Partie.d.reputation])
-	# On quitte, on revient, on continue
-	Partie.sauvegarder()
-	var souvenir := var_to_str(Partie.d)
-	p.free()
-	Partie.active = false
-	Partie.d = {}
-	p = load("res://scenes/Principal.tscn").instantiate()
-	add_child(p)
-	ui = p.get_node("Interface")
+		for cle in Donnees.SALLES:
+			ui.ouvrir({"type": "salle", "cle": cle})
+			await verifier_ecran("%s, niveau %d" % [cle, niveau])
+			if Partie.ouverte(cle):
+				for i in Donnees.SALLES[cle].places.size():
+					ui.ouvrir({"type": "salle", "cle": cle, "id": "%s:%d" % [cle, i]}, false)
+					await verifier_ecran("%s:%d (%s), niveau %d" % [cle, i, Partie.place("%s:%d" % [cle, i])[0], niveau])
+		ui.ouvrir({"type": "employe", "id": Partie.d.equipe[0].id, "retour": {"type": "personnel"}})
+		await verifier_ecran("employé")
+	# Former, licencier, réparer
+	ui.ouvrir({"type": "salle", "cle": "studio", "id": "studio:1"})
+	Partie.d.pannes["studio:1"] = Partie.temps() + 500
+	Partie.changement.emit()
+	await attendre(20)
+	await appuyer("Réparer")
+	verifie(not Partie.d.pannes.has("studio:1"), "caméra réparée")
+	var nb: int = Partie.d.equipe.size()
+	ui.ouvrir({"type": "employe", "id": Partie.d.equipe[2].id, "retour": {"type": "personnel"}})
 	await attendre(6)
-	debordements("menu avec sauvegarde")
-	await appuyer("Continuer ma partie")
-	verifie(Partie.active and var_to_str(Partie.d) == souvenir, "la partie sauvegardée revient à l'identique")
-	Partie.set_process(false)
-	ui.ouvrir("editions")
-	for i in 700:
-		if not ui._voile.visible:
-			Partie.avancer_minute()
-	await attendre(10)
-	# On ferme le jeu cinq heures : l'accueil a travaillé
-	Partie.d.quitte = 0.0
-	Partie.sauvegarder()
-	var f2 := FileAccess.open(Partie.fichier, FileAccess.READ_WRITE)
-	var s: Dictionary = f2.get_var()
-	s.quitte = Time.get_unix_time_from_system() - 5 * 3600
-	f2.seek(0)
-	f2.store_var(s)
-	f2.close()
-	p.free()
-	Partie.active = false
-	Partie.d = {}
-	p = load("res://scenes/Principal.tscn").instantiate()
-	add_child(p)
-	ui = p.get_node("Interface")
+	await appuyer("Licencier")
+	await appuyer("Confirmer")
+	verifie(Partie.d.equipe.size() == nb - 1 and ui.vue.type == "personnel", "licenciement")
+	# Mission
+	ui.ouvrir({"type": "stats"})
 	await attendre(6)
-	await appuyer("Continuer ma partie")
-	verifie(ui._voile.visible and not Partie.absence.is_empty(), "fenêtre de retour")
-	debordements("retour")
+	var solde: float = Partie.d.argent
+	await appuyer("Récupérer")
+	verifie(Partie.d.argent > solde, "récompense reçue")
+	# Retour après une absence
+	Partie.simuler_absence(9000)
+	await attendre(20)
+	verifie(ui._voile.visible, "fenêtre de retour")
+	await verifier_ecran("retour")
 	await appuyer("Continuer")
-	verifie(not ui._voile.visible, "fenêtre de retour fermée")
-	p.queue_free()
-	Partie.active = false
-	await attendre(3)
+	for i in 4:
+		ui._ouvrir_fenetre(ui._nouveau_rang.bind(i))
+		await verifier_ecran("rang %d" % i)
+		await appuyer("Continuer")
+	# Sauvegarde et reprise
+	Partie.sauvegarder()
+	var argent: float = Partie.d.argent
+	Partie.d = {}
+	verifie(Partie.charger() and is_equal_approx(Partie.d.argent, argent), "la partie se recharge")
+	ui.demarrer()
+	await attendre(6)
+	# Réglages et nouvelle partie
+	ui.ouvrir({"type": "reglages"})
+	await verifier_ecran("réglages")
+	await appuyer("Nouvelle partie")
+	await verifier_ecran("nouvelle partie")
+	await appuyer("Tout effacer")
+	verifie(Partie.d.jour == 1 and Partie.d.equipe.size() == 5 and ui.vue.is_empty(), "nouvelle partie")
+	await attendre(20)

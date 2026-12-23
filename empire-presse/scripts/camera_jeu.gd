@@ -4,17 +4,19 @@ extends Camera3D
 ## toucher une salle pour y aller.
 
 signal salle_touchee(cle: String)
+signal place_touchee(id: String)      # un meuble (ou une place vide) de la salle dont le menu est ouvert
 
 const LACET := PI / 4
 const TANGAGE := deg_to_rad(38.0)
 
-var cible := Vector3(24.5, 0, 17)
-var largeur := 34.0            # nombre de mètres visibles en largeur dans la zone libre
+var cible := Vector3(16, 0, 28)
+var largeur := 36.0            # nombre de mètres visibles en largeur dans la zone libre
 var zone := Rect2(0, 0, 1, 1)  # partie de l'écran non couverte par les menus (de 0 à 1)
 var par_pixel := 0.05
 var monde: Monde
-var _cible_lisse := Vector3(20, 0, 14)
-var _largeur_lisse := 60.0
+var salle := ""                # salle dont le menu est ouvert : on peut toucher ses meubles
+var _cible_lisse := Vector3(22, 0, 22)
+var _largeur_lisse := 78.0
 var _doigts := {}
 var _souris := false
 var _parcours := 0.0
@@ -25,22 +27,18 @@ var _elan := Vector2.ZERO
 func _ready() -> void:
 	projection = PROJECTION_ORTHOGONAL
 	near = 0.5
-	far = 220.0
 
 
-func _large() -> bool:
-	return zone.size.x * get_viewport().get_visible_rect().size.x > zone.size.y * get_viewport().get_visible_rect().size.y
-
-
+## Tout l'immeuble.
 func vue_generale() -> void:
-	cible = Vector3(20.5, 0, 15.0)
-	largeur = 62.0 if _large() else 47.0
+	_cadrer(Rect2(0, 0, 50, 46), 0.94)
 
 
-## Au début d'une partie : l'accueil et les salles autour, d'assez près.
+## Au début d'une partie : l'accueil, le studio et la rédaction.
 func vue_depart() -> void:
-	cible = Vector3(24.5, 0, 17.0)
-	largeur = 46.0 if _large() else 27.0
+	cible = Vector3(23.0, 0, 29.0)
+	var libre := zone.size * get_viewport().get_visible_rect().size
+	largeur = 49.0 if libre.x < libre.y else 70.0
 
 
 var _retenue := []
@@ -59,9 +57,17 @@ func revenir() -> void:
 
 
 func montrer(cle: String) -> void:
-	var r: Rect2 = Decor.PLAN[cle]
+	_cadrer(Donnees.SALLES[cle].zone, 1.06)
+
+
+## Choisit la distance pour que ce rectangle du sol tienne dans la partie libre de l'écran.
+func _cadrer(r: Rect2, marge: float) -> void:
 	cible = Vector3(r.get_center().x, 0, r.get_center().y)
-	largeur = 26.0 if _large() else 17.0
+	_elan = Vector2.ZERO
+	var libre := zone.size * get_viewport().get_visible_rect().size
+	var l := (r.size.x + r.size.y) * cos(LACET)
+	var h := l * sin(TANGAGE) + 2.2
+	largeur = maxf(l, h * libre.x / maxf(libre.y, 1.0)) * marge
 
 
 func _process(delta: float) -> void:
@@ -77,9 +83,13 @@ func _process(delta: float) -> void:
 	size = maxf(par_pixel * ecran.y, 1.0)
 	var avant := Vector3(-sin(LACET) * cos(TANGAGE), -sin(TANGAGE), -cos(LACET) * cos(TANGAGE))
 	basis = Basis.looking_at(avant)
+	var recul := size * 0.66 + 16.0          # assez loin pour voir tout le sol, assez près pour de belles ombres
+	far = size * 1.4 + 60.0
+	if monde:
+		monde.portee_ombres(size * 1.32 + 30.0)
 	# La zone libre n'est pas au milieu de l'écran quand un menu est ouvert
 	var centre := (zone.position + zone.size * 0.5) * ecran - ecran * 0.5
-	position = _cible_lisse - basis.x * centre.x * par_pixel + basis.y * centre.y * par_pixel - avant * 70.0
+	position = _cible_lisse - basis.x * centre.x * par_pixel + basis.y * centre.y * par_pixel - avant * recul
 
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -134,7 +144,7 @@ func _distance() -> float:
 
 
 func _zoomer(f: float) -> void:
-	largeur = clampf(largeur * f, 8.0, 80.0)
+	largeur = clampf(largeur * f, 7.0, 90.0)
 	_largeur_lisse = lerpf(_largeur_lisse, largeur, 0.5)
 
 
@@ -143,13 +153,18 @@ func _deplacer(r: Vector2) -> void:
 	var droite := Vector3(cos(LACET), 0, -sin(LACET))
 	var vers_nous := Vector3(sin(LACET), 0, cos(LACET))
 	var d := (droite * -r.x - vers_nous * r.y / sin(TANGAGE)) * par_pixel
-	cible.x = clampf(cible.x + d.x, -4.0, 54.0)
-	cible.z = clampf(cible.z + d.z, -3.0, 38.0)
+	cible.x = clampf(cible.x + d.x, -6.0, 64.0)
+	cible.z = clampf(cible.z + d.z, -5.0, 54.0)
 	_cible_lisse = _cible_lisse.lerp(cible, 0.6)
 
 
 func _toucher(p: Vector2) -> void:
 	if monde:
 		var cle := monde.salle_sous(self, p)
+		if salle != "" and Partie.ouverte(salle):
+			var id := monde.place_sous(self, p, salle)
+			if id != "":
+				place_touchee.emit(id)
+				return
 		if cle != "":
 			salle_touchee.emit(cle)

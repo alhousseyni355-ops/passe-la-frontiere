@@ -122,6 +122,32 @@ func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: Color) -> Maquett
 	return self
 
 
+## Sol dessiné : la texture se répète tous les "taille" mètres.
+func sol(z: Rect2, y: float, taille: float, col := Color.WHITE) -> Maquette:
+	var a := z.position
+	var b := z.end
+	for q in [a, Vector2(b.x, a.y), b, a, b, Vector2(a.x, b.y)]:
+		_s.append(Vector3(q.x, y, q.y))
+		_n.append(Vector3.UP)
+		_c.append(col)
+		_u.append(q / taille)
+	return self
+
+
+## Panneau à 4 coins (bas gauche, bas droit, haut droit, haut gauche), couleur du bas et du haut, tourné vers "n".
+func panneau(p: Array, bas: Color, haut: Color, n: Vector3) -> Maquette:
+	_tri(p[0], p[1], p[2], n, n, n, bas, bas, haut)
+	_tri(p[0], p[2], p[3], n, n, n, bas, haut, haut)
+	return self
+
+
+## Ombre douce au sol : deux premiers coins foncés, deux derniers clairs.
+func degrade(p: Array, a: Color, b: Color) -> Maquette:
+	_tri(p[0], p[1], p[2], Vector3.UP, Vector3.UP, Vector3.UP, a, a, b)
+	_tri(p[0], p[2], p[3], Vector3.UP, Vector3.UP, Vector3.UP, a, b, b)
+	return self
+
+
 ## Transforme la maquette en objet 3D et l'attache à "parent".
 func poser(parent: Node3D, mat: ShaderMaterial, ombre := true) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
