@@ -9,7 +9,9 @@ G="${GODOT:-godot}"; T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 mkdir "$T/src" "$T/out"; cp -r project.godot export_presets.cfg icon.svg scenes scripts assets "$T/src/"
 "$G" --headless --path "$T/src" --export-release Web "$T/out/index.html" < /dev/null
 rm -rf build/web; mkdir -p build/web; touch build/.gdignore
-gzip -9nc "$T/out/index.wasm" > build/web/moteur.bin
-cp "$T/out/index.js" "$T/out/index.pck" "$T"/out/index.audio*.js build/web/
-sed -e "s/__MOTEUR__/$(stat -c %s build/web/moteur.bin)/" -e "s/__JEU__/$(stat -c %s build/web/index.pck)/" web/index.html > build/web/index.html
+# Le moteur (compressé) et le jeu sont écrits en texte (base64) : certains hébergeurs refusent les fichiers .wasm et .pck
+gzip -9nc "$T/out/index.wasm" | base64 -w0 > build/web/moteur.txt
+base64 -w0 "$T/out/index.pck" > build/web/jeu.txt
+cp "$T/out/index.js" "$T"/out/index.audio*.js build/web/
+sed -e "s/__MOTEUR__/$(stat -c %s build/web/moteur.txt)/" -e "s/__JEU__/$(stat -c %s "$T/out/index.pck")/" web/index.html > build/web/index.html
 ls -la build/web

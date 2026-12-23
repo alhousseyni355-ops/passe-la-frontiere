@@ -8,8 +8,8 @@ signal salle_touchee(cle: String)
 const LACET := PI / 4
 const TANGAGE := deg_to_rad(38.0)
 
-var cible := Vector3(28, 0, 22)
-var largeur := 19.0            # nombre de mètres visibles en largeur dans la zone libre
+var cible := Vector3(24.5, 0, 17)
+var largeur := 34.0            # nombre de mètres visibles en largeur dans la zone libre
 var zone := Rect2(0, 0, 1, 1)  # partie de l'écran non couverte par les menus (de 0 à 1)
 var par_pixel := 0.05
 var monde: Monde

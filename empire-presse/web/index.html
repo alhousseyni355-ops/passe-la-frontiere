@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Empire Presse</title>
-<meta name="claude:search" content="Jeu de gestion 3D en français, dans le style tycoon. On dirige un groupe de presse privée dans un immeuble en coupe de huit salles : envoyer des journalistes, remplir les journaux télévisés de 9h30, midi et 19h, imprimer un journal papier, vendre de la publicité et améliorer les salles.">
+<meta name="claude:search" content="Jeu de gestion 3D en français, dans le style tycoon. On dirige un groupe de presse privée dans un immeuble de huit salles vu d'en haut : envoyer des journalistes, remplir les journaux télévisés de 9h30, midi et 19h, imprimer un journal papier, vendre de la publicité et améliorer les salles.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Abril+Fatface&family=Barlow:wght@500;700&display=swap" rel="stylesheet">
@@ -37,12 +37,28 @@ h1{font:400 clamp(38px,11vw,50px)/1.05 "Abril Fatface",Georgia,serif;margin:0;pa
   const mo = n => (n / 1048576).toFixed(1).replace('.', ',');
   const erreur = m => { etat.textContent = m; avance.style.background = '#d7263d'; };
 
-  // Le moteur Godot est compressé (moteur.bin) : on le décompresse au vol.
+  // Le moteur et le jeu sont rangés en texte (base64) : on les remet en octets au fil du téléchargement.
+  const enOctets = () => {
+    let reste = '';
+    const lire = (texte, c) => { if (texte) c.enqueue(Uint8Array.from(atob(texte), x => x.charCodeAt(0))); };
+    const lecteur = new TextDecoder();
+    return new TransformStream({
+      transform(bloc, c) {
+        const texte = reste + lecteur.decode(bloc, { stream: true }), fin = texte.length - texte.length % 4;
+        reste = texte.slice(fin);
+        lire(texte.slice(0, fin), c);
+      },
+      flush(c) { lire(reste, c); },
+    });
+  };
   const fetchOriginal = window.fetch.bind(window);
   window.fetch = async (url, options) => {
-    if (!String(url && url.url || url).endsWith('index.wasm')) return fetchOriginal(url, options);
-    const r = await fetchOriginal('moteur.bin');
-    if (!r.ok) throw new Error('moteur ' + r.status);
+    const nom = String(url && url.url || url);
+    const jeu = nom.endsWith('index.pck'), moteur = nom.endsWith('index.wasm');
+    if (!jeu && !moteur) return fetchOriginal(url, options);
+    const r = await fetchOriginal(jeu ? 'jeu.txt' : 'moteur.txt');
+    if (!r.ok) throw new Error((jeu ? 'jeu ' : 'moteur ') + r.status);
+    if (jeu) return new Response(r.body.pipeThrough(enOctets()), { headers: { 'Content-Type': 'application/octet-stream' } });
     let recu = 0;
     const compteur = new TransformStream({ transform(bloc, c) {
       recu += bloc.byteLength;
@@ -50,7 +66,7 @@ h1{font:400 clamp(38px,11vw,50px)/1.05 "Abril Fatface",Georgia,serif;margin:0;pa
       etat.textContent = recu < TAILLE_MOTEUR * .995 ? `Téléchargement : ${mo(recu)} Mo sur ${mo(TAILLE_MOTEUR)} Mo` : 'Ouverture des bureaux…';
       c.enqueue(bloc);
     } });
-    return new Response(r.body.pipeThrough(compteur).pipeThrough(new DecompressionStream('gzip')), { headers: { 'Content-Type': 'application/wasm' } });
+    return new Response(r.body.pipeThrough(compteur).pipeThrough(enOctets()).pipeThrough(new DecompressionStream('gzip')), { headers: { 'Content-Type': 'application/wasm' } });
   };
 
   const manque = typeof Engine === 'undefined' ? ['moteur'] : Engine.getMissingFeatures({ threads: false });
