@@ -1,0 +1,19 @@
+<meta name="description" content="Dirige ta chaîne de télévision et ton journal : un jeu de gestion en 3D pour téléphone.">
+<meta property="og:title" content="Empire Presse">
+<meta property="og:description" content="Dirige ta chaîne de télévision et ton journal.">
+<meta property="og:image" content="https://alhousseyni355-ops.github.io/passe-la-frontiere/icone-512.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-180.png">
+<meta name="theme-color" content="#16296b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Empire Presse">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<script>
+// Le jeu posé sur l'écran d'accueil : une fois ouvert, il est gardé dans le téléphone et marche sans internet.
+if ('serviceWorker' in navigator) addEventListener('jeu-ouvert', () => {
+  navigator.serviceWorker.register('sw.js').catch(e => console.warn('hors ligne', e));
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+}, { once: true });
+</script>

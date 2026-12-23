@@ -696,6 +696,10 @@ func _disposer() -> void:
 		if e.y > 0.0:
 			_marge_haut = maxf(6.0, sur.position.y / e.y * t.y + 2.0)
 			_marge_bas = maxf(6.0, (e.y - sur.end.y) / e.y * t.y + 2.0)
+	else:
+		var m := Nuage.marges() * t.y
+		_marge_haut = maxf(6.0, m.x + 2.0)
+		_marge_bas = maxf(6.0, m.y - 6.0)
 	var l := minf(t.x - 12.0, 560.0) if portrait else minf(t.x - 480.0, 520.0)
 	var x := (t.x - l) / 2.0 if portrait else 8.0
 	_boite(_haut, Rect2(x, _marge_haut, l, 0))

@@ -46,6 +46,12 @@ static func affiche() -> void:
 		_js("affiche()")
 
 
+## La place prise par l'encoche en haut et la barre du bas, en part de la hauteur de l'écran (jeu posé sur l'écran d'accueil).
+static func marges() -> Vector2:
+	var m := str(_js("marges()")).split(";") if web() else PackedStringArray()
+	return Vector2(float(m[0]), float(m[1])) if m.size() == 2 else Vector2.ZERO
+
+
 static func musique(oui: bool) -> void:
 	if web():
 		_js("musique(%s)" % ("true" if oui else "false"))

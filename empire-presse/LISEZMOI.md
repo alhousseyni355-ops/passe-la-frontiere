@@ -86,6 +86,9 @@ GODOT=/chemin/vers/godot ./web/exporter.sh        # navigateur : build/web
 GODOT=/chemin/vers/godot ./android/exporter.sh    # Android : build/EmpirePresse.apk
 ```
 
+`./web/site.sh` range ensuite le jeu dans le dossier `docs/` du dépôt, pour GitHub Pages. Ce site se pose sur l'écran d'accueil d'un téléphone :
+le jeu s'ouvre alors en plein écran, avec son icône, et marche sans internet. La partie est gardée dans le téléphone.
+
 La version navigateur doit être ouverte depuis un site, pas en double-cliquant sur le fichier.
 Le fichier Android est signé avec une clé de test publique. Pour le Play Store, il faudra une vraie clé, secrète, rangée hors du projet.
 Pour l'App Store, il faudra un Mac et un compte développeur Apple payant.

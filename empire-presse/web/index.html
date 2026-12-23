@@ -5,6 +5,7 @@
 <title>Empire Presse</title>
 <meta name="claude:search" content="Jeu de gestion 3D en français, dans le style tycoon, à jouer debout sur un téléphone. On dirige une chaîne de télévision et un journal papier : équiper et décorer quatorze lieux, recruter une équipe, présenter les journaux télévisés de 9h30, midi et 19h, animer des émissions et des quiz, envoyer des reporters, imprimer le journal la nuit et le livrer en camion. La partie est gardée en ligne.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<!--APPLI-->
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
 <link rel="preload" as="image" href="fond.jpg">
@@ -25,6 +26,7 @@ canvas{display:block;outline:none;width:100%;height:100%;touch-action:none}
 #etat{margin:0;font-weight:800;font-size:14px;color:#cfe0ff;font-variant-numeric:tabular-nums}
 #astuce{margin:0;max-width:34ch;min-height:2.8em;font-size:15px;text-wrap:balance;text-shadow:0 2px 6px rgba(5,10,30,.7);transition:opacity .3s}
 #version{position:absolute;right:14px;top:calc(env(safe-area-inset-top) + 10px);font-weight:900;font-size:13px;opacity:.85}
+#bords{padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 #pause{position:fixed;inset:0;display:none;place-content:center;justify-items:center;gap:16px;padding:28px;text-align:center;background:rgba(10,18,50,.92);font-size:17px}
 #pause.la{display:grid}
 #pause button{font:900 18px Nunito,system-ui,sans-serif;color:#5a2600;background:#ffa31a;border:0;border-bottom:5px solid #e8641c;border-radius:7px;padding:13px 26px;min-height:50px;cursor:pointer}
@@ -46,6 +48,7 @@ canvas{display:block;outline:none;width:100%;height:100%;touch-action:none}
     <p id="etat" role="status">Chargement du jeu…</p>
   </div>
 </div>
+<div id="bords" hidden></div>
 <div id="pause" role="alertdialog" aria-labelledby="motif">
   <p id="motif">Le téléphone a mis le jeu en pause. Ta partie est gardée.</p>
   <button id="reprendre" type="button">Reprendre</button>
@@ -121,8 +124,10 @@ window.EP = (() => {
     etat: () => perdu ? 'non' : etat,
     affiche: () => {
       const a = document.getElementById('accueil'); a.classList.add('fini'); setTimeout(() => a.classList.add('parti'), 500);
+      if (!ouvert) dispatchEvent(new Event('jeu-ouvert'));
       ouvert = true; charger();
     },
+    marges: () => { const b = getComputedStyle(document.getElementById('bords')), h = innerHeight || 1; return (parseFloat(b.paddingTop) || 0) / h + ';' + (parseFloat(b.paddingBottom) || 0) / h; },
     musique: oui => { veut = !!oui; charger(); jouer(); },
   };
 })();
