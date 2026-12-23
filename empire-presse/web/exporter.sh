@@ -1,0 +1,15 @@
+#!/bin/bash
+# Fabrique la version web du jeu dans le dossier build/web.
+# Il faut Godot 4.3 ou plus récent, avec les modèles d'export web installés.
+#   GODOT=/chemin/vers/godot ./web/exporter.sh
+set -e
+cd "$(dirname "$0")/.."
+G="${GODOT:-godot}"; T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+# On travaille sur une copie pour laisser le projet au format Godot 4.1
+mkdir "$T/src" "$T/out"; cp -r project.godot export_presets.cfg icon.svg scenes scripts assets "$T/src/"
+"$G" --headless --path "$T/src" --export-release Web "$T/out/index.html" < /dev/null
+rm -rf build/web; mkdir -p build/web; touch build/.gdignore
+gzip -9nc "$T/out/index.wasm" > build/web/moteur.bin
+cp "$T/out/index.js" "$T/out/index.pck" "$T"/out/index.audio*.js build/web/
+sed -e "s/__MOTEUR__/$(stat -c %s build/web/moteur.bin)/" -e "s/__JEU__/$(stat -c %s build/web/index.pck)/" web/index.html > build/web/index.html
+ls -la build/web
