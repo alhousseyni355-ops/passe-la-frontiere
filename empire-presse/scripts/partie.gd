@@ -11,12 +11,13 @@ signal jour_termine(bilan: Dictionary)
 signal partie_finie(gagne: bool)
 
 var fichier := "user://empire_presse.sav"   # les tests utilisent un autre fichier
-const VERSION_SAUVEGARDE := 1
+const VERSION_SAUVEGARDE := 2
 
 var d := {}                    # toutes les données sauvegardées
 var vitesse := 1               # 0 = pause, 1, 2 ou 4
 var en_attente := false        # vrai quand une fenêtre bloque le temps
 var active := false
+var absence := {}              # ce qui a été gagné pendant que le jeu était fermé
 var _reste := 0.0
 var _hasard := RandomNumberGenerator.new()
 
@@ -33,7 +34,7 @@ func nouvelle_partie(graine := -1) -> void:
 	d = {
 		"version": VERSION_SAUVEGARDE, "jour": 1, "minute": Donnees.ARRIVEE - 10, "argent": float(Donnees.ARGENT_DEPART),
 		"reputation": 20.0, "proprete": 90.0, "materiel": 90.0, "moral": 70.0,
-		"niveaux": {}, "journalistes": [], "candidats": [], "sujets": [], "reportages": [],
+		"niveaux": {}, "effectifs": Donnees.EFFECTIFS_DEPART.duplicate(), "clients": 0.0, "clients_jour": 0, "journalistes": [], "candidats": [], "sujets": [], "reportages": [],
 		"offres": [], "contrats": [], "grille": {}, "tirage": 1000, "theme": "", "reunion_faite": false,
 		"verif": {}, "impression": {}, "rivaux": [], "historique": [], "resultats": {}, "prochain_id": 1,
 		"recettes": {}, "depenses": {}, "dettes": 0, "comptes_hier": {}, "dilemme_a": -1, "dilemmes_vus": [], "tuto": 0, "gagne": false,
@@ -63,6 +64,7 @@ func nouvelle_partie(graine := -1) -> void:
 
 
 func sauvegarder() -> void:
+	d.quitte = Time.get_unix_time_from_system()
 	var f := FileAccess.open(fichier, FileAccess.WRITE)
 	if f:
 		f.store_var(d)
@@ -92,8 +94,24 @@ func charger() -> bool:
 	active = true
 	en_attente = false
 	vitesse = 1
+	_retour_absence()
 	changement.emit()
 	return true
+
+
+## Pendant ton absence, l'accueil continue de recevoir du monde (8 heures au plus).
+func _retour_absence() -> void:
+	absence = {}
+	var heures: float = (Time.get_unix_time_from_system() - d.get("quitte", 0.0)) / 3600.0
+	if heures < 0.1:
+		return
+	var comptees := minf(heures, 8.0)
+	var clients := int(clients_par_heure() * comptees)
+	if clients < 1:
+		return
+	var gain := snappedf(clients * Donnees.PRIX_ANNONCE, 100.0)
+	_gagner(gain, "Accueil")
+	absence = {"heures": heures, "comptees": comptees, "clients": clients, "gain": gain}
 
 
 # ---------------------------------------------------------------- Le temps
@@ -110,7 +128,7 @@ func est_nuit() -> bool:
 func rythme() -> float:
 	if vitesse == 0 or en_attente or not active:
 		return 0.0
-	return 60.0 if est_nuit() else 4.0 * vitesse
+	return 60.0 if est_nuit() else 2.5 * vitesse
 
 
 func _process(delta: float) -> void:
@@ -136,7 +154,7 @@ func avancer_minute() -> void:
 		if m == h - 30:
 			_rappel(cle)
 		if cle != "journal":
-			if m == h - 25:
+			if m == h - 50:
 				evenement.emit("preparation", {"edition": cle})
 			if m == h:
 				_diffuser(cle)
@@ -166,7 +184,7 @@ func _vie_de_bureau(m: int) -> void:
 				if t >= j.fin:
 					_rentrer_mission(j)
 			"pause":
-				j.energie = minf(100.0, j.energie + 0.35 + 0.2 * d.niveaux.pause)
+				j.energie = minf(100.0, j.energie + 0.35 + 0.2 * d.niveaux.pause + 0.25 * d.effectifs.pause)
 				if j.energie >= 85.0:
 					j.etat = "libre"
 					evenement.emit("libre", {"id": j.id})
@@ -194,13 +212,94 @@ func _vie_de_bureau(m: int) -> void:
 				evenement.emit("libre", {"id": j.id})
 		evenement.emit("reunion_fin", {})
 		changement.emit()
+	_guichet(m)
 	# Propreté et matériel
 	if m % 10 == 0:
-		d.proprete = clampf(d.proprete - 1.9 - 0.12 * d.journalistes.size() + 1.35 + 0.45 * d.niveaux.nettoyage, 0.0, 100.0)
-		d.materiel = clampf(d.materiel + 0.12 + 0.12 * d.niveaux.technique, 0.0, 100.0)
-		var cible: float = 45.0 + d.proprete * 0.3
+		d.proprete = clampf(d.proprete + 0.6 * (d.effectifs.nettoyage - 1) - 1.9 - 0.12 * d.journalistes.size() + 1.35 + 0.45 * d.niveaux.nettoyage, 0.0, 100.0)
+		d.materiel = clampf(d.materiel + 0.12 * d.effectifs.technique + 0.12 * d.niveaux.technique, 0.0, 100.0)
+		var cible: float = 45.0 + d.proprete * 0.3 + 5.0 * d.effectifs.pause
 		for j in d.journalistes:
 			j.moral = clampf(j.moral + signf(cible - j.moral) * 0.12, 0.0, 100.0)
+
+
+## Le public à l'accueil : chaque visiteur servi achète une annonce ou un abonnement.
+func clients_par_heure() -> float:
+	return minf(3.0 + d.reputation * 0.09, d.effectifs.accueil * (4.0 + d.niveaux.accueil))
+
+
+func _guichet(m: int) -> void:
+	if m < 8 * 60 or m >= 20 * 60:
+		return
+	d.clients += clients_par_heure() / 60.0
+	if d.clients >= 1.0:
+		d.clients -= 1.0
+		d.clients_jour += 1
+		var paye := snappedf(Donnees.PRIX_ANNONCE * _hasard.randf_range(0.6, 1.4), 100.0)
+		_gagner(paye, "Accueil")
+		evenement.emit("client", {"montant": paye})
+
+
+# ---------------------------------------------------------------- Employés des services
+
+func effectif(salle: String) -> int:
+	return d.journalistes.size() if salle == "journalistes" else d.effectifs[salle]
+
+
+func places(salle: String) -> int:
+	return Donnees.SALLES[salle].places[d.niveaux[salle] - 1]
+
+
+## Salaires d'un service pour une journée.
+func salaires(salle: String) -> int:
+	var n := 0
+	for k in Donnees.PERSONNEL:
+		if Donnees.PERSONNEL[k].salle == salle:
+			n += Donnees.PERSONNEL[k].salaire
+	if salle == "journalistes":
+		for j in d.journalistes:
+			n += j.salaire
+	else:
+		n += d.effectifs[salle] * Donnees.SALLES[salle].salaire
+	return n
+
+
+func total_salaires() -> int:
+	var n := 0
+	for s in Donnees.SALLES:
+		n += salaires(s)
+	return n
+
+
+## Ce que le service a fait rentrer aujourd'hui.
+func gains(salle: String) -> float:
+	return d.recettes.get(Donnees.POSTE_RECETTE.get(salle, ""), 0.0)
+
+
+func embaucher(salle: String) -> bool:
+	var s: Dictionary = Donnees.SALLES[salle]
+	if d.effectifs[salle] >= places(salle):
+		message.emit("Plus de place : améliore d'abord « %s »." % s.nom, "alerte")
+		return false
+	if d.minute < Donnees.ARRIVEE or d.minute >= Donnees.DESCENTE:
+		message.emit("Les entretiens se font entre 7h et 22h.", "alerte")
+		return false
+	if not peut_payer(s.salaire * 2):
+		return false
+	_depenser(s.salaire * 2, "Recrutement")
+	d.effectifs[salle] += 1
+	evenement.emit("effectif", {"salle": salle})
+	message.emit("Nouveau poste occupé : %s." % s.metier, "bien")
+	changement.emit()
+	return true
+
+
+func reduire(salle: String) -> void:
+	if d.effectifs[salle] <= mini(1, Donnees.EFFECTIFS_DEPART[salle]):
+		message.emit("Il faut garder au moins une personne à ce poste.", "alerte")
+		return
+	d.effectifs[salle] -= 1
+	evenement.emit("effectif", {"salle": salle})
+	changement.emit()
 
 
 func _arrivee() -> void:
@@ -225,11 +324,8 @@ func _arrivee() -> void:
 
 ## 22h00 : la descente, tout le monde rentre à la maison.
 func _descente() -> void:
-	var total := 0
-	for k in Donnees.PERSONNEL:
-		total += Donnees.PERSONNEL[k].salaire
+	var total := total_salaires()
 	for j in d.journalistes:
-		total += j.salaire
 		if j.etat == "mission":
 			j.etat = "mission_nuit"
 			j.reste = maxi(20, j.fin - temps())
@@ -254,6 +350,7 @@ func _minuit() -> void:
 		d.historique.pop_front()
 	d.recettes = {}
 	d.depenses = {}
+	d.clients_jour = 0
 	for r in d.rivaux:
 		r.force = minf(1.05, r.force + r.progres * _hasard.randf_range(0.4, 1.6))
 	# Les vieux reportages partent aux archives
@@ -417,6 +514,10 @@ func valeur(r: Dictionary) -> float:
 	return r.qualite * fraicheur(r)
 
 
+func duree_verification() -> int:
+	return int([40, 28, 16][d.niveaux.redaction - 1] * (1.0 - 0.15 * d.effectifs.redaction))
+
+
 func verifier(id: int) -> bool:
 	var r = reportage(id)
 	if r == null or r.verifie:
@@ -427,7 +528,7 @@ func verifier(id: int) -> bool:
 	if d.minute < Donnees.ARRIVEE or d.minute >= Donnees.DESCENTE:
 		message.emit("La rédaction est fermée la nuit.", "alerte")
 		return false
-	d.verif = {"id": id, "debut": temps(), "fin": temps() + [40, 28, 16][d.niveaux.redaction - 1]}
+	d.verif = {"id": id, "debut": temps(), "fin": temps() + duree_verification()}
 	evenement.emit("verification", {})
 	changement.emit()
 	return true
@@ -554,7 +655,7 @@ func attrait(cle: String) -> float:
 
 
 func _force_jt(cle: String) -> float:
-	var f: float = attrait(cle) * (0.92 + 0.12 * d.niveaux.studio) * (0.75 + 0.25 * d.materiel / 100.0)
+	var f: float = attrait(cle) * (0.92 + 0.12 * d.niveaux.studio + 0.03 * (d.effectifs.studio - 1)) * (0.75 + 0.25 * d.materiel / 100.0)
 	return f * (0.85 + d.reputation * 0.003)
 
 
@@ -645,7 +746,7 @@ func _diffuser(cle: String) -> void:
 # ---------------------------------------------------------------- Journal papier
 
 func demande_journal(attrait_une: float) -> float:
-	return 7000.0 * pow(attrait_une, 1.35) * (0.35 + d.reputation / 55.0) * (0.9 + 0.12 * d.niveaux.redaction)
+	return 7000.0 * pow(attrait_une, 1.35) * (0.35 + d.reputation / 55.0) * (0.9 + 0.12 * d.niveaux.redaction + 0.04 * d.effectifs.redaction)
 
 
 func _boucler_journal() -> void:
@@ -654,16 +755,23 @@ func _boucler_journal() -> void:
 		message.emit("21:00 : pas de journal papier demain, il n'y a aucun article.", "alerte")
 		d.impression = {}
 	else:
-		var cout: float = d.tirage * Donnees.COUT_IMPRESSION
+		# L'imprimeur ne fait crédit que jusqu'à 100 000 F
+		var tirage_ce_soir: int = d.tirage
+		for n in range(Donnees.TIRAGES.size() - 1, -1, -1):
+			if Donnees.TIRAGES[n] < tirage_ce_soir and tirage_ce_soir * Donnees.COUT_IMPRESSION > d.argent + 100000.0:
+				tirage_ce_soir = Donnees.TIRAGES[n]
+		if tirage_ce_soir < d.tirage:
+			message.emit("Pas assez d'argent : l'imprimeur tire seulement %s journaux." % Donnees.nombre(tirage_ce_soir), "alerte")
+		var cout: float = tirage_ce_soir * Donnees.COUT_IMPRESSION
 		_depenser(cout, "Impression")
 		var une = reportage(d.grille.journal.reportages[0])
 		_sanction(_controle_infos("journal"))
-		d.impression = {"attrait": a, "tirage": d.tirage, "une": une.titre if une else "Édition spéciale"}
+		d.impression = {"attrait": a, "tirage": tirage_ce_soir, "une": une.titre if une else "Édition spéciale"}
 		for id in d.grille.journal.reportages:
 			var r = reportage(id) if id >= 0 else null
 			if r:
 				r.passages += 1
-		message.emit("21:00 : bouclage ! %s exemplaires partent à l'imprimerie." % Donnees.nombre(d.tirage), "bien")
+		message.emit("21:00 : bouclage ! %s exemplaires partent à l'imprimerie." % Donnees.nombre(tirage_ce_soir), "bien")
 		evenement.emit("bouclage", {})
 	_vider_edition("journal")
 	changement.emit()
@@ -703,7 +811,7 @@ func _nouvelles_offres() -> void:
 		var portee: float = Donnees.PORTEE[d.niveaux.technique - 1]
 		var minimum := snappedf(1000000.0 * portee * _hasard.randf_range(0.03, 0.42) * (0.55 + d.reputation / 110.0), 5000.0)
 		minimum = maxf(minimum, 15000.0)
-		var prix := snappedf((16000.0 + minimum * _hasard.randf_range(0.95, 1.35)) * (0.92 + 0.08 * niveau), 1000.0)
+		var prix := snappedf((16000.0 + minimum * _hasard.randf_range(0.95, 1.35)) * (0.92 + 0.08 * niveau + 0.07 * d.effectifs.reunion), 1000.0)
 		d.offres.append({"id": _id(), "marque": Donnees.MARQUES[_hasard.randi() % Donnees.MARQUES.size()], "minimum": minimum,
 			"prix": prix, "reste": _hasard.randi_range(2, 5)})
 	d.offres.sort_custom(func(a, b): return a.minimum < b.minimum)

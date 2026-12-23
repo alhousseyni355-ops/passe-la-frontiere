@@ -20,7 +20,10 @@ func _ready() -> void:
 		for s in Donnees.SALLES:
 			Partie.d.niveaux[s] = int(a[3])
 		while Partie.d.journalistes.size() < Partie.places_journalistes() and Partie.d.candidats.size():
-			Partie.recruter(Partie.d.candidats[0].id)
+			if not Partie.recruter(Partie.d.candidats[0].id):
+				break       # avant 7h, on ne recrute pas
+		for s in Partie.d.effectifs:
+			Partie.d.effectifs[s] = Partie.places(s)
 	while Partie.d.minute < but:
 		for cle in Donnees.EDITIONS:
 			if Donnees.EDITIONS[cle].heure - Partie.d.minute == 40:
@@ -29,6 +32,10 @@ func _ready() -> void:
 	var p = load("res://scenes/Principal.tscn").instantiate()
 	add_child(p)
 	var ui = p.get_node("Interface")
+	var zoom := ""             # "live:studio" = partie en cours, vue sur le studio
+	if ":" in action:
+		zoom = action.get_slice(":", 1)
+		action = action.get_slice(":", 0)
 	if action not in ["menu", "aide"]:
 		ui.demarrer_direct()
 	match action:
@@ -36,6 +43,9 @@ func _ready() -> void:
 		"aide": ui._aide()
 		"live", "arrivee": Partie.set_process(true)
 		"jour": ui._fin_de_jour({"jour": 3, "recettes": {"Publicité": 320000.0, "Journal papier": 260000.0}, "depenses": {"Salaires": 196500.0, "Impression": 100000.0}, "reputation": 34.0})
+		"retour":
+			Partie.absence = {"heures": 11.4, "comptees": 8.0, "clients": 57, "gain": 85500.0}
+			ui._retour()
 		"dilemme": ui._dilemme(Donnees.DILEMMES[0])
 		"reunion":
 			Partie.reunion("Sport")
@@ -49,7 +59,13 @@ func _ready() -> void:
 		"envoyer": ui.ouvrir("sujets", {"type": "envoyer", "id": Partie.d.sujets[0].id})
 		"choisir": ui.ouvrir("editions", {"type": "choisir", "edition": "soir", "place": 0})
 		_: ui.ouvrir(action)
+	if zoom != "":
+		ui.camera.montrer(zoom)
+		ui.camera.largeur *= 0.72
+	get_viewport().disable_3d = true      # on ne dessine que la fin, pour aller vite
 	for i in images:
+		if i == images - 6:
+			get_viewport().disable_3d = false
 		await get_tree().process_frame
 	print("dessins : ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), "  triangles : ", Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
 	get_viewport().get_texture().get_image().save_png(a[1])

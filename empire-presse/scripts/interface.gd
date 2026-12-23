@@ -3,7 +3,8 @@ extends CanvasLayer
 ## Tous les menus. L'interface est construite par le code et s'adapte au téléphone (vertical) et au PC.
 
 const NUIT := Color("111826")
-const NUIT2 := Color("1f2a40")
+const NUIT2 := Color("2b3a5a")
+const BLEU_NUIT := Color("23478a")
 const PAPIER := Color("fbfaf6")
 const CARTE := Color("ffffff")
 const ENCRE := Color("1b2233")
@@ -12,7 +13,11 @@ const TRAIT := Color("dcdfe6")
 const ROUGE := Color("d7263d")
 const OR := Color("ffc93c")
 const VERT := Color("157f4f")
-const ONGLETS := [["sujets", "Sujets"], ["editions", "Éditions"], ["pub", "Pub"], ["equipe", "Équipe"], ["salles", "Salles"], ["bilan", "Bilan"]]
+# onglet, nom, couleur du bouton
+const ONGLETS := [["sujets", "Sujets", Color("e9a800")], ["editions", "Éditions", Color("d7263d")], ["pub", "Pub", Color("157f4f")],
+	["equipe", "Équipe", Color("2563c9")], ["salles", "Gestion", Color("b8551a")], ["bilan", "Bilan", Color("7340a8")]]
+const ICONES_SALLES := {"accueil": "accueil", "journalistes": "journalistes", "redaction": "redaction", "studio": "studio",
+	"technique": "technique", "reunion": "reunion", "pause": "pause_cafe", "nettoyage": "nettoyage"}
 const SALLE_ONGLET := {"sujets": "journalistes", "editions": "redaction", "pub": "accueil", "equipe": "pause"}
 const ONGLET_SALLE := {"accueil": "pub", "nettoyage": "salles", "pause": "equipe", "reunion": "reunion", "journalistes": "sujets",
 	"redaction": "stock", "studio": "editions", "technique": "salles"}
@@ -28,17 +33,27 @@ var portrait := false
 var ouvert := ""               # panneau ouvert
 var vue := {}                  # sous-vue : {type, ...}
 
-var _haut: PanelContainer
+var _haut: MarginContainer
+var _rang1: HBoxContainer
+var _rang2: HBoxContainer
+var _bloc_argent: PanelContainer
+var _bloc_temps: PanelContainer
+var _bloc_rep: PanelContainer
+var _bloc_vitesses: HBoxContainer
+var _bouton_menu: Button
+var _solde: Label
+var _solde_i: TextureRect
+var _etoiles := []
 var _heure: Label
 var _jour: Label
-var _jour_n: Label
 var _argent: Label
 var _rep: ProgressBar
 var _rep_txt: Label
 var _vitesses := []
 var _objectif: PanelContainer
 var _objectif_txt: Label
-var _bas: PanelContainer
+var _bas: MarginContainer
+var _bas_ligne: HBoxContainer
 var _boutons := {}
 var _fil: PanelContainer
 var _fil_txt: Label
@@ -139,13 +154,14 @@ func _bouton(t: String, action: Callable, genre := "plein", actif := true) -> Bu
 	b.focus_mode = Control.FOCUS_NONE
 	b.disabled = not actif
 	b.clip_text = false
-	var fond := {"plein": NUIT, "rouge": ROUGE, "or": OR, "clair": Color("e9ecf2"), "sombre": NUIT2}[genre] as Color
-	var col := {"plein": Color.WHITE, "rouge": Color.WHITE, "or": NUIT, "clair": ENCRE, "sombre": Color.WHITE}[genre] as Color
-	for e in [["normal", fond], ["hover", fond.lightened(0.08)], ["pressed", fond.darkened(0.15)], ["disabled", Color("e3e6ec")]]:
-		var s := _style(e[1], 9, 8)
+	var fond := {"plein": NUIT, "rouge": ROUGE, "or": OR, "clair": Color("dfe5ef"), "sombre": NUIT2, "bleu": Color("2563c9")}[genre] as Color
+	var col := {"plein": Color.WHITE, "rouge": Color.WHITE, "or": NUIT, "clair": ENCRE, "sombre": Color.WHITE, "bleu": Color.WHITE}[genre] as Color
+	for e in ["normal", "hover", "pressed", "disabled"]:
+		var s := _style(fond, 9, 8)
 		s.content_margin_left = 14
 		s.content_margin_right = 14
-		b.add_theme_stylebox_override(e[0], s)
+		b.add_theme_stylebox_override(e, s)
+	_teinter(b, fond)
 	for c in ["font_color", "font_hover_color", "font_pressed_color"]:
 		b.add_theme_color_override(c, col)
 	b.add_theme_color_override("font_disabled_color", Color("8a92a3"))
@@ -153,6 +169,17 @@ func _bouton(t: String, action: Callable, genre := "plein", actif := true) -> Bu
 		son("clic")
 		action.call())
 	return b
+
+
+## Couleur d'un bouton en relief : le bord du bas est plus foncé, et il s'enfonce quand on appuie.
+func _teinter(b: Button, fond: Color) -> void:
+	for e in [["normal", fond, 4], ["hover", fond.lightened(0.07), 4], ["pressed", fond.darkened(0.08), 1], ["disabled", Color("e3e6ec"), 4]]:
+		var s := b.get_theme_stylebox(e[0]) as StyleBoxFlat
+		s.bg_color = e[1]
+		s.border_color = (e[1] as Color).darkened(0.28 if e[0] != "disabled" else 0.1)
+		s.border_width_bottom = e[2]
+		s.content_margin_bottom = 7.0 + e[2]
+		s.content_margin_top = 11.0 - e[2]
 
 
 func _icone(nom: String, taille := 22, col := Color.WHITE) -> TextureRect:
@@ -169,14 +196,15 @@ func _icone(nom: String, taille := 22, col := Color.WHITE) -> TextureRect:
 func _bouton_icone(nom: String, action: Callable, fond := NUIT2, col := Color.WHITE, taille := 44) -> Button:
 	var b := _bouton("", action)
 	b.custom_minimum_size = Vector2(taille, 44)
-	for e in ["normal", "hover", "pressed"]:
-		b.add_theme_stylebox_override(e, _style(fond if e == "normal" else fond.lightened(0.1), 9, 4))
+	for e in ["normal", "hover", "pressed", "disabled"]:
+		b.add_theme_stylebox_override(e, _style(fond, 9, 4))
+	_teinter(b, fond)
 	var i := _icone(nom, 22, col)
 	i.set_anchors_preset(Control.PRESET_CENTER)
 	i.offset_left = -11
 	i.offset_right = 11
-	i.offset_top = -11
-	i.offset_bottom = 11
+	i.offset_top = -13
+	i.offset_bottom = 9
 	b.add_child(i)
 	return b
 
@@ -198,7 +226,9 @@ func _colonne(sep := 6) -> VBoxContainer:
 
 func _ajoute_carte(parent: Control, fond := CARTE, bord := TRAIT) -> VBoxContainer:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", _style(fond, 12, 12, bord, 1))
+	var s := _style(fond, 10, 12, bord, 1)
+	s.border_width_bottom = 3
+	p.add_theme_stylebox_override("panel", s)
 	p.mouse_filter = Control.MOUSE_FILTER_PASS
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var v := _colonne(8)
@@ -255,46 +285,88 @@ func _construire() -> void:
 	racine.set_anchors_preset(Control.PRESET_FULL_RECT)
 	racine.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(racine)
-	# Barre du haut
-	_haut = PanelContainer.new()
-	_haut.add_theme_stylebox_override("panel", _style(NUIT, 0, 8))
+	var et := Etiquettes.new()
+	et.monde = monde
+	et.camera = camera
+	et.police = gras
+	et.set_anchors_preset(Control.PRESET_FULL_RECT)
+	et.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	racine.add_child(et)
+	# En haut : argent, heure, réputation, puis vitesse et réglages
+	_haut = MarginContainer.new()
+	_haut.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for c in ["margin_left", "margin_right", "margin_top"]:
+		_haut.add_theme_constant_override(c, 8)
 	racine.add_child(_haut)
-	var flot := HFlowContainer.new()
-	flot.add_theme_constant_override("h_separation", 14)
-	flot.add_theme_constant_override("v_separation", 6)
-	flot.alignment = FlowContainer.ALIGNMENT_CENTER
-	_haut.add_child(flot)
-	var h1 := _ligne(8)
-	_heure = _texte("07:00", 32, Color.WHITE, titre)
-	_heure.custom_minimum_size.x = 76
-	_jour = _texte("Lundi", 14, Color.WHITE, gras)
-	_jour_n = _texte("Jour 1", 13, Color("aeb8cc"), gras)
-	var hj := _colonne(-3)
-	hj.alignment = BoxContainer.ALIGNMENT_CENTER
-	hj.custom_minimum_size.x = 62
-	hj.add_child(_jour)
-	hj.add_child(_jour_n)
-	h1.add_child(_heure)
-	h1.add_child(hj)
-	flot.add_child(h1)
-	var h2 := _colonne(2)
-	h2.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	h2.custom_minimum_size.x = 118
-	_argent = _texte("0 F", 21, OR, titre)
-	var hr := _ligne(6)
-	_rep = _jauge(20, OR, 6)
-	_rep_txt = _texte("Réputation 20", 13, Color("d5dbe8"), gras)
+	var deux := _colonne(6)
+	deux.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_haut.add_child(deux)
+	_rang1 = _ligne(6)
+	_rang2 = _ligne(6)
+	for l in [_rang1, _rang2]:
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		deux.add_child(l)
+	_bloc_argent = _bloc(134)
+	var ha := _ligne(7)
+	_bloc_argent.add_child(ha)
+	var ca := PanelContainer.new()
+	ca.add_theme_stylebox_override("panel", _style(Color("1f9d55"), 6, 4))
+	ca.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ca.add_child(_icone("argent", 18))
+	ha.add_child(ca)
+	var va := _colonne(-2)
+	_argent = _texte("0 F", 20, OR, titre)
+	va.add_child(_argent)
+	var hs := _ligne(3)
+	_solde_i = _icone("hausse", 11, Color("6fe39a"))
+	_solde = _texte("", 14, Color("6fe39a"), gras)
+	hs.add_child(_solde_i)
+	hs.add_child(_solde)
+	va.add_child(hs)
+	ha.add_child(va)
+	_bloc_temps = _bloc(98)
+	(_bloc_temps.get_theme_stylebox("panel") as StyleBoxFlat).set_content_margin_all(0)
+	var vt := _colonne(0)
+	_bloc_temps.add_child(vt)
+	var bandeau := PanelContainer.new()
+	var sb := _style(ROUGE, 0, 0)
+	sb.corner_radius_top_left = 8
+	sb.corner_radius_top_right = 8
+	bandeau.add_theme_stylebox_override("panel", sb)
+	_jour = _texte("Lundi", 13, Color.WHITE, gras)
+	_jour.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	bandeau.add_child(_jour)
+	vt.add_child(bandeau)
+	_heure = _texte("07:00", 24, Color.WHITE, titre)
+	_heure.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_heure.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_heure.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vt.add_child(_heure)
+	_bloc_rep = _bloc(136)
+	var vr := _colonne(4)
+	vr.alignment = BoxContainer.ALIGNMENT_CENTER
+	_bloc_rep.add_child(vr)
+	var hr := _ligne(1)
+	vr.add_child(hr)
+	for i in 5:
+		var et2 := _icone("etoile", 17, OR)
+		hr.add_child(et2)
+		_etoiles.append(et2)
+	_rep_txt = _texte("20", 16, Color.WHITE, gras)
+	_rep_txt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_rep_txt.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	hr.add_child(_rep_txt)
-	h2.add_child(_argent)
-	h2.add_child(hr)
-	flot.add_child(h2)
-	var h3 := _ligne(5)
+	_rep = _jauge(20, OR, 7)
+	vr.add_child(_rep)
+	_bloc_vitesses = _ligne(5)
+	_bloc_vitesses.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for v in [["pause", 0], ["v1", 1], ["v2", 2], ["v4", 4]]:
-		var b := _bouton_icone(v[0], _vitesse.bind(v[1]), NUIT2, Color.WHITE, 42)
-		h3.add_child(b)
+		var b := _bouton_icone(v[0], _vitesse.bind(v[1]), NUIT2, Color.WHITE, 46)
+		_bloc_vitesses.add_child(b)
 		_vitesses.append([b, v[1]])
-	h3.add_child(_bouton_icone("menu", _menu, NUIT, Color("aeb8cc"), 38))
-	flot.add_child(h3)
+		b.mouse_filter = Control.MOUSE_FILTER_STOP      # le toucher ne doit pas atteindre la salle derrière
+	_bouton_menu = _bouton_icone("reglages", _menu, NUIT2, Color.WHITE, 46)
+	_bouton_menu.mouse_filter = Control.MOUSE_FILTER_STOP
 	# Objectif du moment
 	_objectif = PanelContainer.new()
 	_objectif.add_theme_stylebox_override("panel", _style(OR, 10, 9))
@@ -304,7 +376,7 @@ func _construire() -> void:
 	racine.add_child(_objectif)
 	# Fil d'infos
 	_fil = PanelContainer.new()
-	_fil_fond = _style(NUIT2, 0, 7)
+	_fil_fond = _style(NUIT2, 9, 5)
 	_fil.add_theme_stylebox_override("panel", _fil_fond)
 	_fil.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fil_txt = _texte("", 14, Color.WHITE, gras)
@@ -313,48 +385,64 @@ func _construire() -> void:
 	_fil_txt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_fil.add_child(_fil_txt)
 	racine.add_child(_fil)
-	# Onglets du bas
-	_bas = PanelContainer.new()
-	_bas.add_theme_stylebox_override("panel", _style(NUIT, 0, 5))
+	# Gros boutons du bas
+	_bas = MarginContainer.new()
+	_bas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for c in ["margin_left", "margin_right", "margin_bottom"]:
+		_bas.add_theme_constant_override(c, 8)
 	racine.add_child(_bas)
-	var hb := _ligne(4)
-	_bas.add_child(hb)
+	_bas_ligne = _ligne(6)
+	_bas_ligne.alignment = BoxContainer.ALIGNMENT_CENTER
+	_bas_ligne.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bas.add_child(_bas_ligne)
 	for o in ONGLETS:
 		var b := _bouton("", _onglet.bind(o[0]), "plein")
-		b.custom_minimum_size = Vector2(54, 54)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var v := _colonne(1)
+		_teinter(b, o[2])
+		b.mouse_filter = Control.MOUSE_FILTER_STOP
+		b.custom_minimum_size = Vector2(56, 60)
+		var v := _colonne(0)
 		v.set_anchors_preset(Control.PRESET_FULL_RECT)
+		v.offset_bottom = -4
 		v.alignment = BoxContainer.ALIGNMENT_CENTER
 		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		v.add_child(_icone(o[0], 24))
-		var l := _texte(o[1], 13, Color.WHITE, gras)
+		var fonce: bool = o[0] == "sujets"
+		v.add_child(_icone(o[0], 27, NUIT if fonce else Color.WHITE))
+		var l := _texte(o[1], 14, NUIT if fonce else Color.WHITE, gras)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(l)
 		b.add_child(v)
-		hb.add_child(b)
+		_bas_ligne.add_child(b)
 		_boutons[o[0]] = b
 	# Panneau
 	_panneau = PanelContainer.new()
-	_panneau.add_theme_stylebox_override("panel", _style(PAPIER, 0, 12))
+	_panneau.add_theme_stylebox_override("panel", _style(BLEU_NUIT, 14, 8, Color("0f1c3a"), 2))
 	_panneau.visible = false
 	racine.add_child(_panneau)
 	var pv := _colonne(8)
 	_panneau.add_child(pv)
 	var pt := _ligne(8)
-	_p_retour = _bouton_icone("retour", func(): vue = {}; _remplir_panneau(true), Color("e9ecf2"), ENCRE)
+	_p_retour = _bouton_icone("retour", func(): vue = {}; _remplir_panneau(true), Color("3d6bb8"))
 	pt.add_child(_p_retour)
-	_p_titre = _texte("", 26, ENCRE, titre, true)
+	_p_titre = _texte("", 26, Color.WHITE, titre, true)
+	_p_titre.uppercase = true
 	_p_titre.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_p_titre.autowrap_mode = TextServer.AUTOWRAP_OFF
-	pt.add_child(_p_titre)
-	pt.add_child(_bouton_icone("fermer", fermer, Color("e9ecf2"), ENCRE))
+	var mt := MarginContainer.new()
+	mt.add_theme_constant_override("margin_left", 8)
+	mt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mt.add_child(_p_titre)
+	pt.add_child(mt)
+	pt.add_child(_bouton_icone("fermer", fermer, ROUGE))
 	pv.add_child(pt)
 	_defile = ScrollContainer.new()
 	_defile.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_defile.scroll_deadzone = 12
 	_defile.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	pv.add_child(_defile)
+	var feuille := PanelContainer.new()   # la feuille claire posée sur le panneau bleu
+	feuille.add_theme_stylebox_override("panel", _style(PAPIER, 10, 9))
+	feuille.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	feuille.add_child(_defile)
+	pv.add_child(feuille)
 	var barre := _defile.get_v_scroll_bar()
 	barre.custom_minimum_size.x = 6
 	barre.add_theme_stylebox_override("scroll", _style(Color("eceef2"), 3, 0))
@@ -383,10 +471,51 @@ func _construire() -> void:
 	c.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_voile.add_child(c)
 	_fenetre = PanelContainer.new()
-	_fenetre.add_theme_stylebox_override("panel", _style(PAPIER, 16, 20))
+	_fenetre.add_theme_stylebox_override("panel", _style(BLEU_NUIT, 18, 9, Color("0f1c3a"), 2))
 	c.add_child(_fenetre)
+	var interieur := PanelContainer.new()
+	interieur.add_theme_stylebox_override("panel", _style(PAPIER, 12, 16))
+	_fenetre.add_child(interieur)
 	_f_contenu = _colonne(12)
-	_fenetre.add_child(_f_contenu)
+	interieur.add_child(_f_contenu)
+
+
+## Petit panneau sombre du haut de l'écran.
+func _bloc(l: float) -> PanelContainer:
+	var p := PanelContainer.new()
+	var s := _style(NUIT, 9, 6, Color("33415f"), 1)
+	s.border_width_bottom = 3
+	p.add_theme_stylebox_override("panel", s)
+	p.custom_minimum_size = Vector2(l, 48)
+	return p
+
+
+## Range les blocs du haut : deux lignes sur téléphone, une seule en largeur.
+func _ranger_haut() -> void:
+	for n in [_bloc_argent, _bloc_temps, _bloc_rep, _bloc_vitesses, _bouton_menu]:
+		if n.get_parent():
+			n.get_parent().remove_child(n)
+	for l in [_rang1, _rang2]:
+		_vide(l)
+	var vide := func() -> Control:
+		var c := Control.new()
+		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		return c
+	_bloc_rep.size_flags_horizontal = Control.SIZE_FILL
+	_bloc_argent.size_flags_horizontal = Control.SIZE_EXPAND_FILL if portrait else Control.SIZE_FILL
+	if portrait:
+		for n in [_bloc_argent, _bloc_temps, _bloc_rep]:
+			_rang1.add_child(n)
+		for n in [_bloc_vitesses, vide.call(), _bouton_menu]:
+			_rang2.add_child(n)
+	else:
+		for n in [_bloc_argent, vide.call(), _bloc_temps, _bloc_vitesses, vide.call(), _bloc_rep, _bouton_menu]:
+			_rang1.add_child(n)
+	_rang2.visible = portrait
+	for b in _boutons.values():
+		b.custom_minimum_size.x = 56 if portrait else 92
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL if portrait else Control.SIZE_SHRINK_CENTER
 
 
 func _disposer() -> void:
@@ -395,10 +524,11 @@ func _disposer() -> void:
 	var css := Vector2(w.size) / densite
 	portrait = css.x < css.y * 0.95
 	var base := Vector2(400, 700) if portrait else Vector2(1100, 620)
-	var f := clampf(minf(css.x / base.x, css.y / base.y), 0.72, 1.7)
+	var f := clampf(minf(css.x / base.x, css.y / base.y), 0.8, 1.7)
 	w.content_scale_size = Vector2i((css / f).round())
 	if OS.has_feature("web") and densite >= 2.0:
 		get_viewport().scaling_3d_scale = 0.75
+	_ranger_haut()
 	await get_tree().process_frame
 	_placer()
 
@@ -406,37 +536,37 @@ func _disposer() -> void:
 func _placer() -> void:
 	var t := racine.size
 	_haut.position = Vector2.ZERO
-	_haut.size.x = t.x
 	var h := _haut.get_combined_minimum_size().y
 	_haut.size = Vector2(t.x, h)
 	var hb := _bas.get_combined_minimum_size().y
 	_bas.size = Vector2(t.x, hb)
 	_bas.position = Vector2(0, t.y - hb)
-	var hf := 32.0
-	_fil.size = Vector2(t.x, hf)
-	_fil.position = Vector2(0, t.y - hb - hf)
-	var libre_bas := t.y - hb - hf
-	var larg_p := t.x if portrait else clampf(t.x * 0.4, 380, 470)
+	var hf := 30.0
+	var lf := minf(t.x - 16.0, 640.0)
+	_fil.size = Vector2(lf, hf)
+	_fil.position = Vector2((t.x - lf) / 2, t.y - hb - hf - 6)
+	var libre_bas := t.y - hb - hf - 12
+	var larg_p := t.x - 12 if portrait else clampf(t.x * 0.4, 390, 480)
 	if portrait:
-		var hp := (libre_bas - h) * 0.63
-		_panneau.position = Vector2(0, libre_bas - hp)
-		_panneau.size = Vector2(t.x, hp)
+		var hp := (libre_bas - h) * 0.66
+		_panneau.position = Vector2(6, libre_bas - hp)
+		_panneau.size = Vector2(larg_p, hp)
 	else:
-		_panneau.position = Vector2(t.x - larg_p, h)
-		_panneau.size = Vector2(larg_p, libre_bas - h)
-	var lo := minf(t.x - 20.0, 470.0)
+		_panneau.position = Vector2(t.x - larg_p - 8, h + 6)
+		_panneau.size = Vector2(larg_p, libre_bas - h - 6)
+	var lo := minf(t.x - 16.0, 470.0)
 	if not portrait and _panneau.visible:
-		lo = minf(lo, t.x - larg_p - 20)
+		lo = minf(lo, t.x - larg_p - 24)
 	_objectif.size = Vector2(lo, 0)
-	_objectif.position = Vector2(10, h + 8)
-	_fenetre.custom_minimum_size.x = minf(t.x - 28.0, 440.0)
+	_objectif.position = Vector2(8, h + 6)
+	_fenetre.custom_minimum_size.x = minf(t.x - 28.0, 440.0 if t.y > 560.0 else 660.0)   # écran bas : fenêtre plus large
 	_carte.custom_minimum_size.x = minf(t.x - 24.0, 340.0)
 	var z := Rect2(0, h / t.y, 1, (libre_bas - h) / t.y)
 	if _panneau.visible:
 		if portrait:
 			z.size.y = (_panneau.position.y - h) / t.y
 		else:
-			z.size.x = 1.0 - larg_p / t.x
+			z.size.x = 1.0 - (larg_p + 8) / t.x
 	camera.zone = z
 
 
@@ -445,21 +575,35 @@ func _placer() -> void:
 func _process(delta: float) -> void:
 	if absf(_haut.get_combined_minimum_size().y - _haut.size.y) > 0.5:
 		_placer()   # la barre du haut est passée d'une à deux lignes, ou l'inverse
+	for n in [_haut, _bas]:          # écran-titre : on ne montre que l'immeuble
+		n.visible = not Partie.d.is_empty()
+	_fil.visible = _haut.visible and _fil_txt.text != ""
 	if Partie.d.is_empty():
 		_objectif.visible = false
 		return
 	var d: Dictionary = Partie.d
 	_heure.text = Donnees.heure(d.minute)
-	_jour.text = Donnees.JOURS[(d.jour - 1) % 7]
-	_jour_n.text = "Jour %d" % d.jour
+	_jour.text = "%s, jour %d" % [Donnees.JOURS[(d.jour - 1) % 7], d.jour]
 	_argent.text = Donnees.francs(d.argent)
 	_argent.add_theme_color_override("font_color", OR if d.argent >= 0 else Color("ff8b8b"))
-	_rep_txt.text = "Réputation %d / 100" % int(d.reputation)
+	var solde: float = Partie._somme(d.recettes) - Partie._somme(d.depenses)
+	_solde.text = ("+" if solde >= 0 else "") + Donnees.francs(solde)
+	var cs := Color("6fe39a") if solde >= 0 else Color("ff9a9a")
+	if _solde_i.modulate != cs:
+		_solde.add_theme_color_override("font_color", cs)
+		_solde_i.modulate = cs
+		_solde_i.texture = load("res://assets/icones/%s.svg" % ("hausse" if solde >= 0 else "baisse"))
+	_rep_txt.text = str(int(d.reputation))
+	_rep.value = d.reputation
+	for i in 5:
+		_etoiles[i].modulate = OR if d.reputation >= (i + 1) * 20 - 0.5 else Color(1, 1, 1, 0.22)
 	for v in _vitesses:
 		var choisi: bool = v[1] == Partie.vitesse
-		(v[0].get_theme_stylebox("normal") as StyleBoxFlat).bg_color = ROUGE if choisi else NUIT2
+		if not v[0].has_meta("choisi") or v[0].get_meta("choisi") != choisi:
+			v[0].set_meta("choisi", choisi)
+			_teinter(v[0], ROUGE if choisi else NUIT2)
 	var o := Partie.objectif() if Partie.active else ""
-	_objectif.visible = o != "" and not _voile.visible and not (portrait and _carte.visible)
+	_objectif.visible = o != "" and not _voile.visible and not (portrait and (_carte.visible or _panneau.visible))
 	if _objectif_txt.text != o:
 		_objectif_txt.text = o
 		_objectif.size.y = 0
@@ -514,12 +658,13 @@ func _onglet(nom: String) -> void:
 
 
 func ouvrir(nom: String, v := {}) -> void:
+	if ouvert == "":
+		camera.retenir()
 	ouvert = nom
 	vue = v
 	_confirme = ""
 	_panneau.visible = true
-	for k in _boutons:
-		(_boutons[k].get_theme_stylebox("normal") as StyleBoxFlat).bg_color = ROUGE if k == nom else NUIT
+	_marquer(nom)
 	_placer()
 	if SALLE_ONGLET.has(nom):
 		camera.montrer(SALLE_ONGLET[nom])
@@ -530,15 +675,27 @@ func ouvrir(nom: String, v := {}) -> void:
 	_remplir_panneau(true)
 
 
+## Entoure de blanc le bouton du panneau ouvert.
+func _marquer(nom: String) -> void:
+	for k in _boutons:
+		for e in ["normal", "hover"]:
+			var s := _boutons[k].get_theme_stylebox(e) as StyleBoxFlat
+			var ep := 3 if k == nom else 0
+			s.border_width_left = ep
+			s.border_width_right = ep
+			s.border_width_top = ep
+			s.border_width_bottom = 3 if k == nom else 4
+			s.border_color = Color.WHITE if k == nom else s.bg_color.darkened(0.28)
+
+
 func fermer() -> void:
 	ouvert = ""
 	vue = {}
 	_panneau.visible = false
-	for k in _boutons:
-		(_boutons[k].get_theme_stylebox("normal") as StyleBoxFlat).bg_color = NUIT
+	_marquer("")
 	_vivants.clear()
 	_placer()
-	camera.vue_generale()
+	camera.revenir()
 
 
 func _salle_touchee(cle: String) -> void:
@@ -627,7 +784,7 @@ func _p_sujets() -> void:
 					vue = {}
 					camera.montrer("reunion"))
 			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			(b.get_theme_stylebox("normal") as StyleBoxFlat).bg_color = Donnees.COULEURS_THEMES[t]
+			_teinter(b, Donnees.COULEURS_THEMES[t])
 			g.add_child(b)
 		_contenu.add_child(_texte("Entre parenthèses : le nombre de sujets disponibles.", 14, DOUX, null, true))
 		return
@@ -758,7 +915,7 @@ func _p_editions() -> void:
 
 
 func _ligne_bouton(b: Button, gauche: String, milieu: String, droite: String, col: Color, plein: bool) -> void:
-	b.custom_minimum_size.y = 46
+	b.custom_minimum_size.y = 48
 	var h := _ligne(8)
 	h.set_anchors_preset(Control.PRESET_FULL_RECT)
 	h.offset_left = 10
@@ -795,7 +952,7 @@ func _stock() -> void:
 				maj.call()
 				_vivants.append(maj)
 			else:
-				v.add_child(_bouton("Vérifier (%d min)  •  risque %d %%" % [[40, 28, 16][d.niveaux.redaction - 1], int(r.risque * 100)], Partie.verifier.bind(r.id), "or", d.verif.is_empty()))
+				v.add_child(_bouton("Vérifier (%d min)  •  risque %d %%" % [Partie.duree_verification(), int(r.risque * 100)], Partie.verifier.bind(r.id), "or", d.verif.is_empty()))
 
 
 func _choisir_reportage() -> void:
@@ -938,37 +1095,105 @@ func _p_equipe() -> void:
 		v.add_child(_texte("%s, %s : %s par jour" % [p.nom, p.role.to_lower(), Donnees.francs(p.salaire)], 15, ENCRE, null, true))
 
 
-# ---------------------------------------------------------------- Panneau Salles
+# ---------------------------------------------------------------- Panneau Gestion
 
 func _p_salles() -> void:
 	var d: Dictionary = Partie.d
-	_p_titre.text = "Salles"
+	_p_titre.text = "Gestion"
 	if vue.has("salle"):
 		_carte_salle(vue.salle, true)
+	# Les comptes du jour : gains - dépenses = solde
+	var c := _ajoute_carte(_contenu)
+	var paye: bool = d.minute >= Donnees.DESCENTE
+	var gains: float = Partie._somme(d.recettes)
+	var dep: float = Partie._somme(d.depenses) + (0 if paye else Partie.total_salaires())
+	var l := _ligne(8)
+	c.add_child(l)
+	_montant(l, "Gains du jour", gains, "hausse", VERT)
+	_montant(l, "Dépenses", dep, "baisse", ROUGE)
+	c.add_child(HSeparator.new())
+	var solde := gains - dep
+	var l2 := _ligne()
+	c.add_child(l2)
+	l2.add_child(_texte("Solde", 17, ENCRE, gras, true))
+	l2.add_child(_texte(("+" if solde >= 0 else "") + Donnees.francs(solde), 24, VERT if solde >= 0 else ROUGE, titre))
+	if not paye:
+		c.add_child(_texte("Les salaires de ce soir (%s) sont déjà comptés." % Donnees.francs(Partie.total_salaires()), 14, DOUX, null, true))
+	for cle in Donnees.SALLES:
+		if cle != vue.get("salle", ""):
+			_carte_salle(cle, false)
 	var v := _ajoute_carte(_contenu)
+	v.add_child(_texte("Entretien", 20, ENCRE, titre))
 	_jauge_nommee(v, "Propreté", d.proprete)
 	_jauge_nommee(v, "Matériel", d.materiel)
 	v.add_child(_texte("Un immeuble sale fait baisser le moral. Un matériel usé tombe en panne pendant le JT.", 14, DOUX, null, true))
 	v.add_child(_bouton("Tout nettoyer et réviser : %s" % Donnees.francs(Donnees.COUT_ENTRETIEN), Partie.entretenir, "or", d.proprete < 95 or d.materiel < 95))
-	for cle in Donnees.SALLES:
-		if cle != vue.get("salle", ""):
-			_carte_salle(cle, false)
+
+
+func _montant(parent: Control, nom: String, n: float, icone: String, col: Color) -> void:
+	var v := _colonne(0)
+	parent.add_child(v)
+	v.add_child(_texte(nom, 14, DOUX, gras))
+	var l := _ligne(5)
+	l.add_child(_icone(icone, 13, col))
+	l.add_child(_texte(Donnees.francs(n), 20, col, titre))
+	v.add_child(l)
 
 
 func _carte_salle(cle: String, choisie: bool) -> void:
 	var s: Dictionary = Donnees.SALLES[cle]
 	var n: int = Partie.d.niveaux[cle]
-	var v := _ajoute_carte(_contenu, Color("eef3fb") if choisie else CARTE, Color("3457d5") if choisie else TRAIT)
-	var l := _ligne()
+	var eq := Partie.effectif(cle)
+	var pl := Partie.places(cle)
+	var v := _ajoute_carte(_contenu, Color("eaf1fd") if choisie else CARTE, Color("2563c9") if choisie else TRAIT)
+	var l := _ligne(10)
 	v.add_child(l)
-	l.add_child(_texte(s.nom, 19, ENCRE, titre, true))
-	l.add_child(_etiquette("Niveau %d / 3" % n, VERT if n == 3 else NUIT2))
-	v.add_child(_texte(s.effet, 15, DOUX, null, true))
+	var ic := PanelContainer.new()
+	ic.add_theme_stylebox_override("panel", _style((s.couleur as Color).darkened(0.3), 9, 9))
+	ic.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	ic.add_child(_icone(ICONES_SALLES[cle], 28))
+	l.add_child(ic)
+	var t := _colonne(1)
+	l.add_child(t)
+	var l1 := _ligne()
+	t.add_child(l1)
+	l1.add_child(_texte(s.nom, 20, ENCRE, titre, true))
+	l1.add_child(_etiquette("Niveau %d / 3" % n, VERT if n == 3 else NUIT2))
+	t.add_child(_texte(s.role, 14, DOUX, null, true))
+	# Employés
+	var le := _ligne(8)
+	v.add_child(le)
+	var tm := _texte(s.metiers, 15, ENCRE, gras)
+	tm.custom_minimum_size.x = 128
+	le.add_child(tm)
+	le.add_child(_jauge(100.0 * eq / pl, Color("2563c9"), 10))
+	le.add_child(_texte("%d / %d" % [eq, pl], 16, ENCRE, gras))
+	# Argent
+	var la := _ligne(14)
+	v.add_child(la)
+	if Donnees.POSTE_RECETTE.has(cle):
+		_montant(la, "Gains du jour", Partie.gains(cle), "hausse", VERT)
+	_montant(la, "Salaires par jour", Partie.salaires(cle), "baisse", ROUGE)
+	# Actions
+	var b := HFlowContainer.new()
+	b.add_theme_constant_override("h_separation", 6)
+	b.add_theme_constant_override("v_separation", 6)
+	b.mouse_filter = Control.MOUSE_FILTER_PASS
+	v.add_child(b)
+	if cle == "journalistes":
+		b.add_child(_bouton("Voir l'équipe", func(): ouvrir("equipe"), "bleu"))
+	else:
+		b.add_child(_bouton("Recruter : %s" % Donnees.francs(s.salaire * 2), func():
+			if Partie.embaucher(cle): camera.montrer(cle), "bleu", eq < pl))
+		if eq > mini(1, Donnees.EFFECTIFS_DEPART[cle]):
+			b.add_child(_bouton("Réduire", Partie.reduire.bind(cle), "clair"))
 	if n < 3:
-		v.add_child(_bouton("Améliorer : %s" % Donnees.francs(s.prix[n - 1]), func():
+		b.add_child(_bouton("Améliorer : %s" % Donnees.francs(s.prix[n - 1]), func():
 			if Partie.ameliorer(cle):
 				son("argent")
 				camera.montrer(cle), "rouge", Partie.d.argent >= s.prix[n - 1]))
+		if choisie or n == 1:
+			v.add_child(_texte("Travaux : " + s.effet, 14, DOUX, null, true))
 
 
 # ---------------------------------------------------------------- Panneau Bilan
@@ -1155,7 +1380,9 @@ func _menu() -> void:
 			_message("Partie sauvegardée.", "bien"), "clair")
 	elif Partie.sauvegarde_existe():
 		_bouton_large("Continuer ma partie", func():
-			if Partie.charger(): _demarrer()
+			if Partie.charger():
+				_demarrer()
+				if not Partie.absence.is_empty(): _retour()
 			else: _nouvelle(), "rouge")
 	var cle := "nouvelle"
 	var risque := en_cours or Partie.sauvegarde_existe()
@@ -1198,8 +1425,32 @@ func _nouvelle() -> void:
 func _demarrer() -> void:
 	monde.installer()
 	fermer()
+	camera.vue_depart()
 	_ferme_fenetre()
 	_fil_txt.text = "Bienvenue ! L'équipe arrive à 7h."
+
+
+## Ce qui s'est passé pendant que le jeu était fermé.
+func _retour() -> void:
+	var a: Dictionary = Partie.absence
+	Partie.en_attente = true
+	_ouvre_fenetre()
+	var t := _texte("Heureux de te revoir", 32, ENCRE, titre, true)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_f_contenu.add_child(t)
+	var p := _texte("Pendant ton absence (%s), l'accueil a reçu %s personnes." % [_duree(a.heures * 60.0), Donnees.nombre(a.clients)], 16, DOUX, null, true)
+	p.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_f_contenu.add_child(p)
+	var v := _ajoute_carte(_f_contenu, Color("e7f6ec"), Color("bfe3cc"))
+	var g := _texte("+" + Donnees.francs(a.gain), 38, VERT, titre)
+	g.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(g)
+	if a.heures > a.comptees:
+		var q := _texte("Seules les 8 premières heures comptent.", 14, DOUX, null, true)
+		q.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_f_contenu.add_child(q)
+	son("argent")
+	_bouton_large("Continuer", _ferme_fenetre, "rouge")
 
 
 ## Utilisé par les tests : passe le menu.
@@ -1224,13 +1475,32 @@ func _dilemme(q: Dictionary) -> void:
 func _fin_de_jour(b: Dictionary) -> void:
 	Partie.en_attente = true
 	_ouvre_fenetre()
-	_f_contenu.add_child(_texte("Fin du jour %d" % b.jour, 32, ENCRE, titre))
-	_comptes(_f_contenu, b.recettes, b.depenses)
-	var l := _ligne()
-	l.add_child(_texte("Réputation", 16, ENCRE, null, true))
-	l.add_child(_texte("%d / 100" % int(b.reputation), 17, ENCRE, gras))
-	_f_contenu.add_child(l)
-	_f_contenu.add_child(_texte("Partie sauvegardée.", 14, DOUX))
+	var h := _ligne()
+	h.add_child(_texte("Fin du jour %d" % b.jour, 30, ENCRE, titre, true))
+	h.add_child(_etiquette("Réputation %d / 100" % int(b.reputation), NUIT2))
+	_f_contenu.add_child(h)
+	# Deux colonnes : ce qui rentre, ce qui sort
+	var deux := _ligne(14)
+	_f_contenu.add_child(deux)
+	for q in [["Gains", b.recettes, VERT], ["Dépenses", b.depenses, ROUGE]]:
+		var v := _colonne(4)
+		deux.add_child(v)
+		v.add_child(_texte(q[0], 19, q[2], titre))
+		if q[1].is_empty():
+			v.add_child(_texte("Rien", 14, DOUX))
+		for k in q[1]:
+			var l := _ligne(4)
+			l.add_child(_texte(k, 14, ENCRE, null, true))
+			l.add_child(_texte(Donnees.francs(q[1][k]), 14, q[2], gras))
+			v.add_child(l)
+	var solde: float = Partie._somme(b.recettes) - Partie._somme(b.depenses)
+	var c := _ajoute_carte(_f_contenu, Color("e7f6ec") if solde >= 0 else Color("fdecec"), Color("bfe3cc") if solde >= 0 else Color("f0c4c4"))
+	var ls := _ligne()
+	c.add_child(ls)
+	var ts := _texte("Solde du jour", 17, ENCRE, gras, true)
+	ts.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	ls.add_child(ts)
+	ls.add_child(_texte(("+" if solde >= 0 else "") + Donnees.francs(solde), 28, VERT if solde >= 0 else ROUGE, titre))
 	_bouton_large("Continuer", _ferme_fenetre, "rouge")
 
 

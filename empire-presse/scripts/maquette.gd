@@ -3,31 +3,40 @@ extends RefCounted
 ## Petit atelier : on y pose des boîtes, cylindres et boules colorés,
 ## puis on récupère UN SEUL objet 3D (très léger, même sur un vieux PC).
 
-static var _matiere: StandardMaterial3D
-static var _lumineuse: StandardMaterial3D
+## Matière commune : couleur des sommets, plus une "lueur" (lumière intérieure des salles, réglée par Monde).
+const CODE := """shader_type spatial;
+render_mode specular_disabled;
+uniform vec3 lueur = vec3(0.0);
+void fragment() {
+	vec3 c = (OUTPUT_IS_SRGB ? COLOR.rgb : pow(COLOR.rgb, vec3(2.2)));
+	ALBEDO = c;
+	EMISSION = c * lueur;
+	ROUGHNESS = 1.0;
+}"""
+const CODE_BRILLE := """shader_type spatial;
+render_mode unshaded, shadows_disabled;
+void fragment() { ALBEDO = (OUTPUT_IS_SRGB ? COLOR.rgb : pow(COLOR.rgb, vec3(2.2))); }"""
+const CODE_VOILE := """shader_type spatial;
+render_mode unshaded, shadows_disabled, depth_draw_never;
+void fragment() { ALBEDO = (OUTPUT_IS_SRGB ? COLOR.rgb : pow(COLOR.rgb, vec3(2.2))); ALPHA = COLOR.a; }"""
+
+static var _codes := {}
 
 var _s := PackedVector3Array()
 var _n := PackedVector3Array()
 var _c := PackedColorArray()
+var _u := PackedVector2Array()
+var membre := 0.0        # pour les personnages : à quel membre appartient ce qu'on pose
 
 
-static func matiere() -> StandardMaterial3D:
-	if _matiere == null:
-		_matiere = StandardMaterial3D.new()
-		_matiere.vertex_color_use_as_albedo = true
-		_matiere.vertex_color_is_srgb = true
-		_matiere.roughness = 0.85
-		_matiere.metallic_specular = 0.25
-	return _matiere
-
-
-static func lumineuse() -> StandardMaterial3D:
-	if _lumineuse == null:
-		_lumineuse = StandardMaterial3D.new()
-		_lumineuse.vertex_color_use_as_albedo = true
-		_lumineuse.vertex_color_is_srgb = true
-		_lumineuse.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	return _lumineuse
+static func matiere(code := CODE) -> ShaderMaterial:
+	if not _codes.has(code):
+		var s := Shader.new()
+		s.code = code
+		_codes[code] = s
+	var m := ShaderMaterial.new()
+	m.shader = _codes[code]
+	return m
 
 
 func _tri(a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vector3, nc: Vector3, ca: Color, cb: Color, cc: Color) -> void:
@@ -36,6 +45,8 @@ func _tri(a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vector3, nc: Vect
 		_s.append_array([a, c, b]); _n.append_array([na, nc, nb]); _c.append_array([ca, cc, cb])
 	else:
 		_s.append_array([a, b, c]); _n.append_array([na, nb, nc]); _c.append_array([ca, cb, cc])
+	var u := Vector2(membre, 0)
+	_u.append_array([u, u, u])
 
 
 ## Boîte centrée en "p". Le bas est un peu plus sombre ("ombre") pour donner du relief.
@@ -103,8 +114,16 @@ func boule(p: Vector3, r: Vector3, col: Color, seg := 14, rangs := 9, debut := 0
 	return self
 
 
+## Panneau plat posé au sol ou transparent (vitres, ombres) : 4 coins.
+func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: Color) -> Maquette:
+	var n := (b - a).cross(c - a).normalized()
+	_tri(a, b, c, n, n, n, col, col, col)
+	_tri(a, c, d, n, n, n, col, col, col)
+	return self
+
+
 ## Transforme la maquette en objet 3D et l'attache à "parent".
-func poser(parent: Node3D, brille := false) -> MeshInstance3D:
+func poser(parent: Node3D, mat: ShaderMaterial, ombre := true) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	if _s.size() > 0:
 		var t := []
@@ -112,10 +131,11 @@ func poser(parent: Node3D, brille := false) -> MeshInstance3D:
 		t[Mesh.ARRAY_VERTEX] = _s
 		t[Mesh.ARRAY_NORMAL] = _n
 		t[Mesh.ARRAY_COLOR] = _c
+		t[Mesh.ARRAY_TEX_UV] = _u
 		var m := ArrayMesh.new()
 		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, t)
 		mi.mesh = m
-		mi.material_override = lumineuse() if brille else matiere()
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if brille else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if ombre else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
 	return mi

@@ -47,36 +47,47 @@ const COUT_PRIME := 25000
 const COUT_ENTRETIEN := 60000
 const FAILLITE := -500000          # sous ce montant à minuit, 2 soirs de suite : faillite
 
-# --- Les 8 salles. "etage" 0 = rez-de-chaussée, "cote" -1 = gauche, 1 = droite ---
+# --- Les 8 salles et leur service.
+# "effet" : ce que donnent les travaux. "metier" : le poste à pourvoir dans cette salle.
+# "places" : nombre d'employés possible au niveau 1, 2 et 3. "salaire" : par jour et par employé.
 const SALLES := {
-	"accueil": {"nom": "Accueil", "etage": 0, "cote": -1, "couleur": Color("e8b04a"), "prix": [350000, 900000],
-		"effet": "Les annonceurs paient mieux et proposent plus de contrats."},
-	"nettoyage": {"nom": "Salle de nettoyage", "etage": 0, "cote": 1, "couleur": Color("5fb7c9"), "prix": [200000, 550000],
-		"effet": "L'immeuble se nettoie plus vite, l'équipe garde le moral."},
-	"pause": {"nom": "Salle de pause", "etage": 1, "cote": -1, "couleur": Color("e58f65"), "prix": [250000, 650000],
-		"effet": "Les journalistes fatigués récupèrent plus vite."},
-	"reunion": {"nom": "Salle de réunion", "etage": 1, "cote": 1, "couleur": Color("7f93c9"), "prix": [300000, 750000],
-		"effet": "La réunion du jour améliore davantage les reportages."},
-	"journalistes": {"nom": "Salle des journalistes", "etage": 2, "cote": -1, "couleur": Color("8fbf87"), "prix": [450000, 1200000],
-		"effet": "Plus de bureaux : 3, puis 5, puis 7 journalistes."},
-	"redaction": {"nom": "Salle de rédaction", "etage": 2, "cote": 1, "couleur": Color("cf8f8f"), "prix": [350000, 900000],
-		"effet": "Les informations sont vérifiées plus vite, le journal papier plaît plus."},
-	"studio": {"nom": "Studio", "etage": 3, "cote": -1, "couleur": Color("3f6fc4"), "prix": [600000, 1600000],
-		"effet": "Le journal télévisé attire plus de téléspectateurs."},
-	"technique": {"nom": "Salle technique", "etage": 3, "cote": 1, "couleur": Color("5a6b86"), "prix": [600000, 1600000],
-		"effet": "Antenne plus puissante : plus de foyers reçoivent la chaîne, moins de pannes."},
+	"accueil": {"nom": "Accueil", "couleur": Color("e8b04a"), "prix": [350000, 900000],
+		"effet": "Les annonceurs paient mieux et proposent plus de contrats.",
+		"metier": "Hôte d'accueil", "metiers": "Hôtes d'accueil", "salaire": 14000, "places": [2, 3, 4], "role": "Reçoit le public : petites annonces et abonnements."},
+	"journalistes": {"nom": "Salle des journalistes", "couleur": Color("8fbf87"), "prix": [450000, 1200000],
+		"effet": "Plus de bureaux : 3, puis 5, puis 7 journalistes.",
+		"metier": "Journaliste", "metiers": "Journalistes", "salaire": 0, "places": [3, 5, 7], "role": "Partent sur le terrain et rapportent les reportages."},
+	"redaction": {"nom": "Salle de rédaction", "couleur": Color("cf8f8f"), "prix": [350000, 900000],
+		"effet": "Les informations sont vérifiées plus vite, le journal papier plaît plus.",
+		"metier": "Correcteur", "metiers": "Correcteurs", "salaire": 16000, "places": [1, 2, 3], "role": "Vérifient plus vite et soignent le journal papier."},
+	"studio": {"nom": "Studio", "couleur": Color("3f6fc4"), "prix": [600000, 1600000],
+		"effet": "Le journal télévisé attire plus de téléspectateurs.",
+		"metier": "Cadreur", "metiers": "Cadreurs", "salaire": 18000, "places": [1, 2, 3], "role": "Filment le JT. Plus de caméras, plus d'audience."},
+	"technique": {"nom": "Salle technique", "couleur": Color("5a6b86"), "prix": [600000, 1600000],
+		"effet": "Antenne plus puissante : plus de foyers reçoivent la chaîne, moins de pannes.",
+		"metier": "Technicien", "metiers": "Techniciens", "salaire": 22000, "places": [1, 2, 3], "role": "Gardent le matériel en forme et le signal clair."},
+	"reunion": {"nom": "Salle de réunion", "couleur": Color("7f93c9"), "prix": [300000, 750000],
+		"effet": "La réunion du jour améliore davantage les reportages.",
+		"metier": "Commercial", "metiers": "Commerciaux", "salaire": 20000, "places": [1, 2, 3], "role": "Négocient : les pubs rapportent 7 % de plus chacun."},
+	"pause": {"nom": "Salle de pause", "couleur": Color("e58f65"), "prix": [250000, 650000],
+		"effet": "Les journalistes fatigués récupèrent plus vite.",
+		"metier": "Cuisinier", "metiers": "Cuisiniers", "salaire": 11000, "places": [1, 1, 2], "role": "De bons repas : énergie et moral remontent."},
+	"nettoyage": {"nom": "Salle de nettoyage", "couleur": Color("5fb7c9"), "prix": [200000, 550000],
+		"effet": "L'immeuble se nettoie plus vite, l'équipe garde le moral.",
+		"metier": "Agent de nettoyage", "metiers": "Agents de nettoyage", "salaire": 12000, "places": [1, 2, 3], "role": "Gardent les bureaux propres, donc le moral haut."},
 }
+const EFFECTIFS_DEPART := {"accueil": 1, "redaction": 0, "studio": 1, "technique": 1, "reunion": 0, "pause": 0, "nettoyage": 1}
+const POSTE_RECETTE := {"studio": "Publicité", "redaction": "Journal papier", "accueil": "Accueil"}   # quel service fait rentrer quel argent
+const PRIX_ANNONCE := 1500         # ce que paie en moyenne un visiteur à l'accueil
 const BUREAUX := [3, 5, 7]
 const PORTEE := [0.6, 0.85, 1.1]
 
-# --- Personnel fixe (salaire par jour) ---
+# --- Postes toujours occupés (salaire par jour). Les autres employés se recrutent dans « Gestion » ---
 const PERSONNEL := {
-	"receptionniste": {"nom": "Awa", "role": "Réceptionniste", "salaire": 14000, "femme": true},
-	"nettoyeur": {"nom": "Moussa", "role": "Agent de nettoyage", "salaire": 12000, "femme": false},
-	"technicien": {"nom": "Karim", "role": "Technicien", "salaire": 22000, "femme": false},
-	"chef": {"nom": "Mme Diallo", "role": "Rédactrice en chef", "salaire": 32000, "femme": true},
-	"presentateur": {"nom": "Inès", "role": "Présentatrice", "salaire": 34000, "femme": true},
-	"cadreur": {"nom": "Paul", "role": "Cadreur", "salaire": 18000, "femme": false},
+	"chef": {"nom": "Mme Diallo", "role": "Rédactrice en chef", "salaire": 32000, "femme": true, "salle": "redaction"},
+	"presentateur": {"nom": "Inès", "role": "Présentatrice", "salaire": 34000, "femme": true, "salle": "studio"},
+	"stagiaire1": {"nom": "Awa", "role": "Stagiaire", "salaire": 4000, "femme": true, "salle": "journalistes"},
+	"stagiaire2": {"nom": "Karim", "role": "Stagiaire", "salaire": 4000, "femme": false, "salle": "journalistes"},
 }
 const PRENOMS_F := ["Fatou", "Aminata", "Claire", "Mariam", "Nadia", "Sophie", "Kadi", "Léa", "Rokia", "Yasmine", "Grace", "Hawa"]
 const PRENOMS_H := ["Ibrahim", "Lucas", "Oumar", "Yann", "Seydou", "Malik", "Hugo", "Bakary", "Samir", "Éric", "Issa", "David"]

@@ -64,8 +64,27 @@ func _regles() -> void:
 	verifie(d.jour == 2 and d.minute == 0, "minuit : jour 2")
 	verifie(d.comptes_hier.depenses.get("Salaires", 0) > 0 and d.depenses.is_empty(), "comptes remis à zéro à minuit")
 	verifie(Partie.sauvegarde_existe(), "sauvegarde à minuit")
+	verifie(d.comptes_hier.recettes.get("Accueil", 0) > 0, "l'accueil rapporte")
+	verifie(d.comptes_hier.depenses.Salaires == Partie.total_salaires(), "salaires = somme des services")
 	var argent: float = d.argent
 	verifie(Partie.charger() and Partie.d.argent == argent and Partie.d.jour == 2, "chargement")
+	verifie(Partie.absence.is_empty(), "rien gagné si on revient tout de suite")
+	# Absence de 3 heures
+	Partie.d.quitte -= 3.0 * 3600.0
+	var f := FileAccess.open(Partie.fichier, FileAccess.WRITE)
+	f.store_var(Partie.d)
+	f.close()
+	verifie(Partie.charger() and Partie.d.argent > argent and Partie.absence.clients > 5, "gains pendant l'absence")
+	# Embauches
+	d = Partie.d
+	verifie(not Partie.embaucher("accueil"), "pas d'embauche la nuit")
+	_minutes(8 * 60)
+	var avant := Partie.salaires("accueil")
+	verifie(Partie.embaucher("accueil") and Partie.salaires("accueil") == avant + Donnees.SALLES.accueil.salaire, "embauche et salaire")
+	verifie(not Partie.embaucher("accueil"), "pas plus que le nombre de places")
+	Partie.reduire("accueil")
+	Partie.reduire("accueil")
+	verifie(d.effectifs.accueil == 1, "au moins une personne à l'accueil")
 
 
 func _jouer(style: String, graine: int) -> String:
@@ -112,6 +131,10 @@ func _jouer(style: String, graine: int) -> String:
 			for s in ["technique", "studio", "journalistes", "redaction", "accueil", "reunion", "pause", "nettoyage"]:
 				if d.niveaux[s] < 3 and d.argent > Donnees.SALLES[s].prix[d.niveaux[s] - 1] + 450000:
 					Partie.ameliorer(s)
+					break
+			for s in ["reunion", "accueil", "studio", "technique", "redaction", "nettoyage", "pause"]:
+				if d.effectifs[s] < Partie.places(s) and d.argent > 700000:
+					Partie.embaucher(s)
 					break
 			if d.journalistes.size() < Partie.places_journalistes() and d.candidats.size() and d.argent > 400000:
 				Partie.recruter(d.candidats[0].id)

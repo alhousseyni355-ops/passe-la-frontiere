@@ -55,9 +55,14 @@ func appuyer(debut: String, ou: Node = null, n := 0) -> bool:
 			if ui._defile.is_ancestor_of(b):
 				ui._defile.ensure_control_visible(b)
 				await attendre(3)
+			var recu := []
+			var note := func(c): recu.append(c)
+			ui.camera.salle_touchee.connect(note)
 			await toucher(b.get_global_rect().get_center())
+			ui.camera.salle_touchee.disconnect(note)
+			verifie(recu.is_empty(), "le bouton « %s » laisse passer le toucher vers %s" % [debut, recu])
 			return true
-	verifie(false, "bouton introuvable : " + debut)
+	verifie(false, "bouton introuvable : %s (menu ouvert : « %s » %s)" % [debut, ui.ouvert, ui.vue])
 	return false
 
 
@@ -150,9 +155,14 @@ func _partie(f: Vector2i) -> void:
 	verifie(Partie.d.journalistes.size() == avant, "renvoi confirmé avant")
 	await appuyer("Sûr")
 	verifie(Partie.d.journalistes.size() == avant - 1, "renvoi")
-	# Salles
-	await appuyer("Salles")
-	debordements("salles")
+	# Gestion
+	await appuyer("Gestion")
+	debordements("gestion")
+	var postes: int = Partie._somme(Partie.d.effectifs)
+	await appuyer("Recruter")
+	verifie(Partie._somme(Partie.d.effectifs) == postes + 1, "un employé recruté dans un service")
+	await appuyer("Réduire")
+	verifie(Partie._somme(Partie.d.effectifs) == postes, "service réduit")
 	await appuyer("Améliorer")
 	verifie(Partie.d.niveaux.values().any(func(n): return n > 1), "amélioration")
 	await appuyer("Bilan")
@@ -218,6 +228,27 @@ func _partie(f: Vector2i) -> void:
 		if not ui._voile.visible:
 			Partie.avancer_minute()
 	await attendre(10)
+	# On ferme le jeu cinq heures : l'accueil a travaillé
+	Partie.d.quitte = 0.0
+	Partie.sauvegarder()
+	var f2 := FileAccess.open(Partie.fichier, FileAccess.READ_WRITE)
+	var s: Dictionary = f2.get_var()
+	s.quitte = Time.get_unix_time_from_system() - 5 * 3600
+	f2.seek(0)
+	f2.store_var(s)
+	f2.close()
+	p.free()
+	Partie.active = false
+	Partie.d = {}
+	p = load("res://scenes/Principal.tscn").instantiate()
+	add_child(p)
+	ui = p.get_node("Interface")
+	await attendre(6)
+	await appuyer("Continuer ma partie")
+	verifie(ui._voile.visible and not Partie.absence.is_empty(), "fenêtre de retour")
+	debordements("retour")
+	await appuyer("Continuer")
+	verifie(not ui._voile.visible, "fenêtre de retour fermée")
 	p.queue_free()
 	Partie.active = false
 	await attendre(3)
