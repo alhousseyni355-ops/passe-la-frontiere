@@ -116,6 +116,11 @@ func _niveau(niv: int) -> void:
 		if images == 500:
 			Partie.reunion("Sport")
 		await get_tree().process_frame
+		var fin_jt: int = Partie.d.minute - Donnees.DUREE_JT + 2     # vers la fin du JT, la présentatrice est au bureau
+		for e in ["matin", "midi", "soir"]:
+			if fin_jt == Donnees.EDITIONS[e].heure and Partie.d.jour == 1:
+				if monde.gens.presentateur.position.distance_to(monde.decors.studio.postes[0].p) > 0.3:
+					erreur("niveau %d : personne à l'antenne au %s" % [niv, Donnees.EDITIONS[e].nom])
 		gens_vus = maxi(gens_vus, monde.gens.values().filter(func(g): return not g.dehors).size() + monde.visiteurs.filter(func(v): return not v.dehors).size())
 		for g in monde.gens.values() + monde.visiteurs:
 			var pos: Vector3 = g.position

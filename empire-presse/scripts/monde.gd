@@ -453,7 +453,12 @@ func _sur_evenement(nom: String, infos: Dictionary) -> void:
 					n += 1
 		"antenne_debut":
 			_en_direct = true
-			_envoyer("presentateur", decors.studio.postes[0], "jt")
+			var place: Dictionary = decors.studio.postes[0]
+			if gens.has("presentateur") and gens.presentateur.position.distance_to(place.p) > 7.0:
+				gens.presentateur.placer(place)      # en retard : l'antenne n'attend pas
+				gens.presentateur.etat = "jt"
+			else:
+				_envoyer("presentateur", place, "jt")
 		"antenne_fin":
 			_en_direct = false
 			_envoyer("presentateur", _poste("presentateur"))

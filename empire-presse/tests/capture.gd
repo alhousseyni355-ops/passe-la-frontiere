@@ -29,6 +29,8 @@ func _ready() -> void:
 			if Donnees.EDITIONS[cle].heure - Partie.d.minute == 40:
 				Partie.remplir(cle)
 		Partie.avancer_minute()
+	for cle in Donnees.EDITIONS:
+		Partie.remplir(cle)
 	var p = load("res://scenes/Principal.tscn").instantiate()
 	add_child(p)
 	var ui = p.get_node("Interface")
