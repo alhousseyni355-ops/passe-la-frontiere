@@ -292,25 +292,52 @@ func _case_libre(p: Vector3, vers: Vector3) -> Vector2i:
 	var c := _case(p)
 	if libre(c):
 		return c
-	var mieux := c              # la case libre la plus proche, en restant dans la même pièce
-	var note := 1e9
 	var ici := Batiment.salle_en(p.x, p.z)
-	for dx in range(-9, 10):
-		for dz in range(-9, 10):
-			var q := c + Vector2i(dx, dz)
-			var w := Vector3((q.x + 0.5) * PAS, 0, (q.y + 0.5) * PAS)
-			if libre(q) and Batiment.salle_en(w.x, w.z) == ici:
-				var n := Vector2(dx, dz).length() + 0.02 * w.distance_to(vers)
-				if n < note:
-					note = n
-					mieux = q
-	return mieux
+	for r in [9, 18]:           # la case libre la plus proche, en restant dans la même pièce
+		var mieux := c
+		var note := 1e9
+		for dx in range(-r, r + 1):
+			for dz in range(-r, r + 1):
+				var q := c + Vector2i(dx, dz)
+				var w := Vector3((q.x + 0.5) * PAS, 0, (q.y + 0.5) * PAS)
+				if libre(q) and Batiment.salle_en(w.x, w.z) == ici:
+					var n := Vector2(dx, dz).length() + 0.02 * w.distance_to(vers)
+					if n < note:
+						note = n
+						mieux = q
+		if mieux != c:
+			return mieux
+	return c
+
+
+## Un recoin d'où l'on ne peut pas sortir : personne n'ira plus. Renvoie faux si c'est un vrai passage.
+func _boucher(c: Vector2i) -> bool:
+	if not libre(c):
+		return false
+	var vus := {c: true}
+	var l := [c]
+	while l.size() > 0:
+		var q: Vector2i = l.pop_back()
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var w: Vector2i = q + d
+			if libre(w) and not vus.has(w):
+				vus[w] = true
+				l.append(w)
+		if vus.size() > 600:
+			return false
+	for q in vus:
+		_grille.set_point_solid(q, true)
+	return true
 
 
 ## Liste des points à suivre pour aller de "a" à "b" sans traverser les murs ni les meubles.
 func chemin(a: Vector3, b: Vector3) -> PackedVector3Array:
 	var pts := PackedVector3Array()
 	var ids := _grille.get_id_path(_case_libre(a, b), _case_libre(b, a))
+	for i in 8:                  # pas de route : l'une des deux cases est dans un recoin fermé, entre un meuble et un mur
+		if ids.size() > 0 or not (_boucher(_case_libre(b, a)) or _boucher(_case_libre(a, b))):
+			break
+		ids = _grille.get_id_path(_case_libre(a, b), _case_libre(b, a))
 	if ids.size() > 0:
 		var i := 0
 		while i < ids.size() - 1:
@@ -406,6 +433,7 @@ func installer() -> void:
 			p.etat = "pause"
 		elif e.etat == "livre":
 			p.placer(_chez_imprimeur(p, Partie.imprimante()))
+			p.etat = "livre"
 		elif e.etat == "terrain" and _meubles.has(e.van):
 			_meubles[e.van].hide()
 	if visiteurs.is_empty():
@@ -1004,7 +1032,9 @@ func _geste(p: Personnage) -> void:
 			p.jouer(("presente" if parle else "ecoute") if direct else "tape")
 		"cameraman": p.jouer("filme" if direct else "debout")
 		"hote": p.jouer("parle_assis" if _file.has(e.poste) and not _file[e.poste].occupe() else "tape")
-		"reporter": p.jouer("tape")
+		"reporter":
+			if e.etat == "ecrit":
+				p.jouer("tape")
 		"redacteur", "commercial": p.jouer("parle_assis" if fmod(_temps + e.id * 5.1, 14.0) < 7.0 else "tape")
 
 

@@ -129,7 +129,7 @@ func _ready() -> void:
 					if q[0].has_point(ici_p):
 						dedans += 1
 						if dedans < 8:
-							print("  dans un meuble : ", g.infos.get("metier", "visiteur"), " ", g.position, " ", q[1])
+							print("  dans un meuble : ", g.infos.get("metier", "visiteur"), " ", g.position, " ", q[1], " ", g.etat, " vers ", g._but.p, " par ", g._chemin)
 			for a in marche.size():
 				for b in a:
 					if marche[a].position.distance_to(marche[b].position) < 0.30:
