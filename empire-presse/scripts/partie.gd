@@ -19,6 +19,7 @@ var en_attente := false        # vrai quand une fenêtre bloque le temps
 var active := false
 var absence := {}              # ce qui a été gagné pendant que le jeu était fermé
 var _reste := 0.0
+var _depuis_sauvegarde := 0.0
 var _hasard := RandomNumberGenerator.new()
 
 
@@ -132,6 +133,11 @@ func rythme() -> float:
 
 
 func _process(delta: float) -> void:
+	if active and not en_attente:
+		_depuis_sauvegarde += delta
+		if _depuis_sauvegarde > 10.0:      # sauvegarde automatique toutes les 10 secondes
+			_depuis_sauvegarde = 0.0
+			sauvegarder()
 	_reste += delta * rythme()
 	while _reste >= 1.0 and not en_attente:
 		_reste -= 1.0
