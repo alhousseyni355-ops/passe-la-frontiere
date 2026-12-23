@@ -9,6 +9,7 @@ import bpy
 from atelier import Objet, hexa, ton, triangles
 from mathutils import Vector
 from ville import VILLE
+from decor import DECOR, SALLES
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 MARINE, NUIT, ORANGE, BLANC, CREME = "1f3a6d", "1a2233", "ff7a1a", "f4f3ee", "ebe2d0"
@@ -683,6 +684,7 @@ def plante_sans_pot(o, x, y, z, h, g):
 MEUBLES = {"bureau": bureau, "bureauchef": bureauchef, "comptoir": comptoir, "sieges": sieges, "camera": camera, "plateau": plateau, "lumiere": lumiere, "gradin": gradin, "console": console, "mur": mur,
            "serveur": serveur, "reseau": reseau, "atelier": atelier_, "montage": montage, "cabine": cabine, "table": table, "tableau": tableau, "tablecafe": tablecafe, "canape": canape, "cuisine": cuisine, "distrib": distrib,
            "etagere": etagere, "rayonnage": rayonnage, "menage": menage, "presse": presse, "papier": papier, "pliage": pliage, "imprimante": imprimante, "debat": debat, "camionnette": camionnette, "parabole": parabole, "plante": plante}
+MEUBLES.update(SALLES)
 
 
 # ---------------------------------------------------------------- Décor fixe : la rue et le bâtiment
@@ -709,19 +711,12 @@ def kiosque(o):
     for i in range(6): o.b(-1.0 + i * .40, 1.06, .56, .28, .03, .36, [BLANC, "e6eef7", "f3e6c8"][i % 3], 0).b(-1.0 + i * .40, .30, .66, .30, .42, .02, [ROUGE, MARINE, OR, "43a05f", "7a4fa3", BLANC][i], .004)
     for i in range(6): o.b(-1.17 + i * .47, 2.16, 1.04, .235, .02, .02, ORANGE, 0)
 
-def moto(o):
-    for x in (-.62, .62): o.c(x, .30, -.05, .30, .10, "1b1d22", n=16, axe="z", bis=.02).c(x, .30, -.055, .17, .11, ACIER, n=10, axe="z")
-    o.tige([(.62, .30, 0), (.42, .95, 0)], .03, ACIER).tige([(.42, .98, -.30), (.42, 1.02, 0), (.42, .98, .30)], .018, NOIR).b(.05, .30, 0, .50, .28, .24, GRIS, .03).b(.12, .62, 0, .50, .20, .24, ROUGE, .06, seg=2).b(-.42, .66, 0, .66, .10, .24, NOIR, .04, seg=2).b(-.62, .56, 0, .30, .06, .16, ROUGE, .02).s_(.52, .86, 0, .08, .08, .08, "fff6da", 8, 6, True)
 def poubelle(o): o.c(0, 0, 0, .20, .62, "2f7f5a", .24, 14, bis=.01).c(0, .62, 0, .26, .06, "276b4c", .20, 14)
-def camion_journal(o):
-    o.prisme([(-2.6, .55), (.9, .55), (.9, 2.65), (-2.6, 2.65)], -1.05, 1.05, BLANC, "z", .05).prisme([(1.0, .40), (2.5, .40), (2.58, .70), (2.52, 1.25), (2.1, 2.05), (1.0, 2.10)], -1.0, 1.0, ORANGE, "z", .07)
-    [o.prisme([(2.28, 1.32), (2.02, 1.92), (1.3, 1.92), (1.3, 1.32)], z - .006, z + .006, "27364d", "z") for z in (-1.005, 1.005)]; o.prisme([(2.50, 1.30), (2.14, 2.0), (2.08, 2.0), (2.44, 1.30)], -.88, .88, "27364d", "z")
-    [o.b(-.85, .75, z, 3.3, .26, .012, ORANGE, 0) for z in (-1.056, 1.056)]; [roue(o, x, z, .40, .26) for x in (-1.7, 1.75) for z in (-.95, .95)]; [o.b(2.55, .66, z, .06, .18, .34, "fff6da", .02, brille=True) for z in (-.68, .68)]
 
 
-FIXES = {"porte": porte, "porte_vitree": porte_vitree, "arbre": arbre, "buisson": buisson, "fleurs": fleurs, "banc": banc, "kiosque": kiosque, "moto": moto, "poubelle": poubelle,
-         "camion": camion_journal, "taxi": lambda o: voiture(o, "f2b21b", True), "voiture_rouge": lambda o: voiture(o, "c8342b"), "voiture_blanche": lambda o: voiture(o, "eceef1"), "voiture_bleue": lambda o: voiture(o, "3b7fc4"), "voiture_verte": lambda o: voiture(o, "4f9a6a")}
-FIXES.update(VILLE)
+FIXES = {"porte": porte, "porte_vitree": porte_vitree, "arbre": arbre, "buisson": buisson, "fleurs": fleurs, "banc": banc, "kiosque": kiosque, "poubelle": poubelle,
+         "taxi": lambda o: voiture(o, "f2b21b", True), "voiture_rouge": lambda o: voiture(o, "c8342b"), "voiture_blanche": lambda o: voiture(o, "eceef1"), "voiture_bleue": lambda o: voiture(o, "3b7fc4"), "voiture_verte": lambda o: voiture(o, "4f9a6a")}
+FIXES.update(VILLE); FIXES.update(DECOR)
 
 
 def tous():

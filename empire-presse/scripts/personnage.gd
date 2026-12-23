@@ -83,6 +83,7 @@ var _image := 0
 var _porte := false
 var devie := false              # vient de s'écarter de quelqu'un
 var _verifie := 0.0
+var paquet: MeshInstance3D     # le paquet de journaux dans les bras
 
 
 static func _ouvrir() -> void:
@@ -206,6 +207,14 @@ func jouer(nom: String) -> void:
 	clip = nom
 
 
+func porter_paquet(oui: bool) -> void:
+	if paquet:
+		paquet.queue_free()
+		paquet = null
+	if oui:
+		paquet = Objets.poser("fixe_paquet", self, monde._matieres.imprimerie, Vector3(0, 0.98, 0.40), 0.0, false, 1.25)
+
+
 func occupe() -> bool:
 	return _chemin.size() > 0
 
@@ -247,7 +256,12 @@ func _numero() -> int:
 
 func _process(delta: float) -> void:
 	var a: float = monde.allure
-	if _chemin.size() > 0:
+	if _chemin.size() > 0 and not infos.has("fixe") and monde.doit_attendre(self):
+		jouer("debout")                        # un véhicule passe : on attend sur le trottoir
+		_temps += delta
+	elif _chemin.size() > 0:
+		if clip == "debout":
+			jouer("porte" if _porte else "marche")
 		var reste := VITESSE * delta * a
 		while reste > 0.0 and _chemin.size() > 0:
 			var v := _chemin[0] - position

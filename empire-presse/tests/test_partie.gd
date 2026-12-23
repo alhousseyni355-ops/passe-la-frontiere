@@ -134,7 +134,7 @@ func _regles() -> void:
 	verifie(int(d.compteurs.jt) == 3, "3 journaux dans la journée (%s)" % d.compteurs.jt)
 	var net := Partie.net_du_jour()
 	Partie.avancer()
-	verifie(d.equipe.all(func(x): return x.etat == "maison"), "tout le monde rentre à 22h")
+	verifie(d.equipe.all(func(x): return x.etat == "maison"), "l'équipe rentre à 22h")
 	verifie(d.histo.size() == 1 and d.histo[0].net != 0.0 and absf(d.histo[0].net - net) < 200000, "le bilan du jour est gardé")
 	print("  premier jour : +%s  -%s  record %d  réputation %.1f" % [Donnees.francs(d.histo[0].r), Donnees.francs(d.histo[0].p), d.record, d.rep])
 	argent = d.argent
@@ -173,25 +173,98 @@ func _regles() -> void:
 	var panne: float = Partie.s.image
 	verifie(Partie.reparer("studio:0") and Partie.s.image > panne, "réparer rend la note du studio")
 	# Émissions
-	verifie(not Partie.emission_possible() and Partie.programme(1260).cle == "rediffusion", "sans équipe au studio des émissions : rediffusion")
+	verifie(not Partie.emission_possible() and Partie.programme(1050).cle == "rediffusion", "sans équipe au studio des émissions : rediffusion")
 	Partie.construire("emissions:1")
 	verifie(Partie.embaucher("journaliste", 0, "emissions:0") and Partie.embaucher("cameraman", 0, "emissions:1"), "une équipe pour les émissions")
-	verifie(Partie.programme(1260).cle == "debat" and Partie.programme(1260).salle == "emissions", "le débat de 21h")
+	verifie(Partie.programme(1050).cle == "debat" and Partie.programme(1050).salle == "emissions", "le débat de 17h30")
 	Partie.programmer(0, "variete")
 	verifie(d.grille[0] == "rediffusion", "une émission qui demande du matériel est refusée")
 	Partie.programmer(0, "culture")
 	verifie(d.grille[0] == "culture" and Partie.programme(460).nom == "Culture", "programmer une émission")
-	# Journal papier
-	verifie(Partie.embaucher("imprimeur", 2, "imprimerie:0"), "recruter un imprimeur")
-	_jusqu_a(22.0)
-	verifie(d.journaux > 0, "le journal papier est imprimé le soir")
-	_jusqu_a(6.0)
-	verifie(d.recettes.get("Journal papier", 0.0) > 0.0 and d.journaux == 0, "et vendu le matin")
+	_nuit()
+	_quiz()
 	# Missions
 	d.missions = [["equipe:reporter", 1, "x", 5000, "studio"], ["rang", 9, "y", 1, "studio"], ["rang", 9, "y", 1, "studio"]]
 	argent = d.argent
 	verifie(Partie.recuperer(0) and d.argent > argent and d.missions.size() == 3 and not Partie.recuperer(0), "mission récompensée puis remplacée")
 	verifie(Donnees.francs(1234567) == "1\u00a0234\u00a0567\u00a0F" and Donnees.nombre(-1500) == "-1\u00a0500" and Donnees.court(1250000) == "1,25 M", "écriture des montants")
+
+
+## La nuit : ménage de 22h à minuit, impression de 23h à 5h, camion à 5h30, retour à 7h. Avant : l'entretien du matériel, dès 20h.
+func _nuit() -> void:
+	var d: Dictionary = Partie.d
+	d.argent = 1e7
+	d.pannes = {}
+	_jusqu_a(9.0)
+	for q in [["imprimeur", "imprimerie:0", ""], ["agent", "stockage:3", "stockage:3"], ["technicien", "technique:4", "technique:4"]]:
+		if q[2] != "":
+			Partie.construire(q[2])
+		verifie(Partie.embaucher(q[0], 2, q[1]), "recruter : " + q[0])
+	var qui := {}
+	for e in d.equipe:
+		qui[e.metier] = e
+	verifie(qui.imprimeur.etat == "maison" and qui.agent.etat == "maison" and qui.technicien.etat == "poste", "à 9h : l'imprimeur et l'agent sont chez eux, le technicien travaille")
+	_jusqu_a(15.0)
+	verifie(qui.imprimeur.etat == "pause" and qui.agent.etat == "poste", "à 15h, l'imprimeur arrive et se repose")
+	_jusqu_a(20.0)
+	verifie(qui.technicien.etat == "entretien" and qui.technicien.tache.begins_with("emissions:"), "à 20h, le technicien entretient d'abord un studio qui n'est pas à l'antenne")
+	_jusqu_a(21.99)
+	verifie(Partie.soigne("studio:1") and Partie.soigne("emissions:1"), "avant 22h, les caméras sont entretenues")
+	Partie.avancer()
+	verifie(qui.technicien.etat == "maison" and qui.agent.etat == "menage" and qui.agent.tache == "studio" and qui.imprimeur.etat == "pause", "à 22h : le ménage commence, le technicien rentre")
+	var argent: float = d.argent
+	_jusqu_a(23.0)
+	verifie(qui.imprimeur.etat == "poste" and d.tirage > 0, "à 23h, l'impression commence")
+	verifie(d.tirage <= Partie.charge_camions() and Partie.charge_camions() == 1000, "pas plus de journaux que le camion ne peut en porter")
+	_jusqu_a(23.5)
+	verifie(d.imprimes > 0 and d.imprimes < d.tirage, "les journaux sortent peu à peu")
+	_jusqu_a(23.9)
+	for cle in ["studio", "emissions", "quiz", "pause"]:
+		verifie(d.propre.get(cle, 0) == d.jour, "nettoyé avant minuit : " + cle)
+	_jusqu_a(0.1)
+	verifie(qui.agent.etat == "maison" and Partie.proprete() >= 0.8, "à minuit, l'agent rentre et les salles sont propres")
+	_jusqu_a(5.0)
+	verifie(d.imprimes == d.tirage and qui.imprimeur.etat == "pause", "à 5h, tout est imprimé")
+	_jusqu_a(5.5)
+	verifie(qui.imprimeur.etat == "charge" and d.argent == argent, "à 5h30, on charge le camion ; la nuit n'a rien coûté")
+	_jusqu_a(5.9)
+	verifie(d.camions.has("parking:6") and d.tirage == 0, "le camion part en ville")
+	_jusqu_a(6.9)
+	verifie(qui.imprimeur.etat == "pause", "l'imprimeur reste jusqu'à 7h")
+	_jusqu_a(7.0)
+	verifie(qui.imprimeur.etat == "maison", "à 7h, l'imprimeur rentre")
+	_jusqu_a(7.3)
+	verifie(d.recettes.get("Journal papier", 0.0) > 0.0 and d.camions.is_empty() and d.compteurs.journaux > 0, "le camion rapporte l'argent des ventes")
+	verifie(d.recettes["Journal papier"] > d.depenses["Impression"], "le journal papier rapporte plus qu'il ne coûte")
+	Partie.construire("parking:6")
+	verifie(Partie.charge_camions() == 3000, "un camion amélioré porte plus de paquets")
+	Partie.construire("parking:7")
+	verifie(Partie.charge_camions() == 4000, "deux camions portent encore plus")
+
+
+## Le studio des quiz : culture et divertissement, au même endroit.
+func _quiz() -> void:
+	var d: Dictionary = Partie.d
+	verifie(not Partie.peut_programmer("quizculture"), "pas de quiz sans caméra ni animateur")
+	Partie.construire("quiz:1")
+	verifie(Partie.embaucher("journaliste", 0, "quiz:0") and Partie.embaucher("cameraman", 0, "quiz:1"), "une équipe pour les quiz")
+	verifie(Partie.peut_programmer("quizculture") and not Partie.peut_programmer("quizjeu"), "le quiz culture est prêt, le quiz en fête attend la roue")
+	Partie.construire("quiz:6")
+	Partie.programmer(2, "quizjeu")
+	verifie(Partie.programme(960).salle == "quiz" and Partie.programme(960).nom == "Quiz en fête", "le quiz en fête passe à 16h, au studio des quiz")
+	_jusqu_a(15.9)
+	verifie(d.equipe.filter(func(e): return e.poste.begins_with("quiz:")).all(func(e): return e.etat == "poste"), "l'équipe des quiz est en place avant l'heure")
+	_jusqu_a(17.1)
+	verifie(d.compteurs.get("quiz", 0.0) == 1.0, "un quiz présenté")
+	# Le décor : il rend l'équipe plus heureuse et ne coûte rien chaque jour
+	var avant := Partie.moral()
+	var frais: float = Partie.charges()["Entretien"]
+	Partie.construire("redaction:17")
+	verifie(Partie.moral() > avant and Partie.charges()["Entretien"] == frais, "le décor rend l'équipe plus heureuse, sans frais")
+	for k in 3:
+		d.rep = 80.0
+		Partie.construire("redaction:17")
+	verifie(Partie.niveau("redaction:17") == 4, "le décor va jusqu'au niveau 4")
 
 
 func _absence() -> void:
@@ -216,6 +289,20 @@ func _absence() -> void:
 	Partie.sauvegarder()
 	Partie.d = {}
 	verifie(Partie.charger() and Partie.d.argent == 777.0, "sauvegarde relue")
+	# Le texte gardé par la page web, et une partie de la version 3 du jeu
+	var texte := Nuage.coder(Partie.d)
+	verifie(Nuage.decoder(texte) is Dictionary and Nuage.decoder(texte).argent == 777.0 and Nuage.decoder("") == null, "la partie passe en texte et revient")
+	var vieille: Dictionary = Nuage.decoder(texte)
+	vieille.version = 4
+	vieille.suite = 3
+	for k in ["imprimes", "tirage", "camions", "soin", "propre"]:
+		vieille.erase(k)
+	for id in vieille.meubles.keys():
+		if id.begins_with("quiz:") or id in ["parking:6", "accueil:7", "imprimerie:7", "pause:4"]:
+			vieille.meubles.erase(id)
+	verifie(Partie.reprendre(vieille) and Partie.d.version == 5 and Partie.d.suite == 4 and Partie.niveau("parking:6") == 1 and Partie.niveau("quiz:0") == 1 and Partie.niveau("accueil:7") == 1, "une partie de la version 3 est reprise")
+	_minutes(1500)
+	verifie(not Partie.reprendre({"version": 2}) and not Partie.reprendre(null), "une partie illisible est refusée")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Partie.fichier))
 	verifie(not Partie.charger(), "pas de sauvegarde : nouvelle partie")
 

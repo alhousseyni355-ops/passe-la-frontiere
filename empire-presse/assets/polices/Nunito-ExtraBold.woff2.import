@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://cw66y7qk8innk"
-path="res://.godot/imported/Barlow-Bold.woff2-108768b633954206f6eae8bbf9689a7a.fontdata"
+uid="uid://cg4kc6gggp8lk"
+path="res://.godot/imported/Nunito-ExtraBold.woff2-5f1c37fe68b27091aaa5cd550b56379c.fontdata"
 
 [deps]
 
-source_file="res://assets/polices/Barlow-Bold.woff2"
-dest_files=["res://.godot/imported/Barlow-Bold.woff2-108768b633954206f6eae8bbf9689a7a.fontdata"]
+source_file="res://assets/polices/Nunito-ExtraBold.woff2"
+dest_files=["res://.godot/imported/Nunito-ExtraBold.woff2-5f1c37fe68b27091aaa5cd550b56379c.fontdata"]
 
 [params]
 

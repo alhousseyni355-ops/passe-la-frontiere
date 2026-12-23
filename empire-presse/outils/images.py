@@ -61,15 +61,16 @@ def paves(a, joint):
     c[(u < .10) | (w < .10)] = H(joint); return c
 
 
-def moquette(a, b):
-    c = H(a) + bruit((1, 1), 70) * 5 + bruit((1, 1), 5) * 2; m = ((np.floor(X * 2) + np.floor(Y * 2)) % 2 == 0); c[m] += H(b) - H(a); return c
+def uni(a, grain=2.0):
+    """Sol lisse d'une seule couleur, à peine nuancé."""
+    return H(a) + bruit((1, 1), 70) * grain + bruit((1, 1), 3) * 2.2
 
 
 SOLS = {
-    "parquet": lambda: lattes(["d9a56c", "cf985e", "e0b079", "c98f56", "d6a169"], 8, 5), "parquet_clair": lambda: lattes(["ead0a8", "e3c69b", "eed8b4", "dfc092"], 8, 4), "parquet_fonce": lambda: lattes(["8d5c3c", "7f5034", "97663f", "865639"], 8, 4),
-    "marbre": lambda: carreaux("f1ede4", "e9e2d4", 2, "cfc6b4"), "carrelage": lambda: carreaux("eef1f3", "e4e9ed", 4, "c6ced6"), "damier": lambda: carreaux("f0e4cf", "d98c5a", 4, "c9b79a"), "technique": lambda: carreaux("b9c2d0", "b1bbca", 4, "919cae"),
-    "moquette_bleue": lambda: moquette("3d5b8f", "385485"), "moquette_grise": lambda: moquette("8b95a8", "838da0"), "moquette_rouge": lambda: moquette("a5524a", "9b4b44"), "studio": lambda: H("4a5468") + bruit((1, 1), 60) * 2.5 + bruit((1, 1), 4) * 2,
-    "beton": lambda: H("b4b2ab") + bruit((1, 1), 40) * 3 + bruit((1, 1), 3) * 4, "couloir": lambda: carreaux("e6dcc6", "ddd1b8", 2, "c4b697"),
+    "parquet": lambda: lattes(["cfa67c", "c99e73", "d5ae86", "c4986d", "cda378"], 8, 4), "parquet_clair": lambda: lattes(["ead0a8", "e3c69b", "eed8b4", "dfc092"], 8, 4),
+    "technique": lambda: carreaux("aab6c6", "a3b0c1", 4, "8794a8"), "accueil": lambda: uni("78b08e"), "pause": lambda: uni("8f8f73"), "bureaux": lambda: uni("6b5f5b"), "regie": lambda: uni("55617a"), "montage": lambda: uni("56709f"),
+    "studio": lambda: uni("43808c"), "studio_e": lambda: uni("66747f"), "studio_q": lambda: uni("9d7a68"),
+    "beton": lambda: H("b7b4a9") + bruit((1, 1), 40) * 3 + bruit((1, 1), 3) * 4, "couloir": lambda: carreaux("d3c5a0", "cfc19b", 4, "c5b68e"),
     "goudron": lambda: H("666a72") + bruit((1, 1), 90) * 6 + bruit((1, 1), 4) * 3, "trottoir": lambda: carreaux("d6cbb6", "cfc4ae", 4, "b5a98f"),
     "paves": lambda: paves("a9a79f", "8f8d86"), "gazon": lambda: H("7ea650") + bruit((1, 1), 60) * 7 + bruit((1, 1), 5) * 5 * np.array([1, .8, .5]),
 }

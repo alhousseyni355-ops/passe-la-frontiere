@@ -1,13 +1,15 @@
 class_name CameraJeu
 extends Camera3D
-## Caméra vue d'en haut, en biais : glisser pour se déplacer, pincer ou molette pour zoomer,
-## toucher une salle pour y aller.
+## Caméra vue d'en haut, en biais : glisser pour se déplacer, pincer, molette ou boutons pour zoomer,
+## toucher une salle pour y aller. Le sol suit exactement le doigt.
 
 signal salle_touchee(cle: String)
 signal place_touchee(id: String)      # un meuble (ou une place vide) de la salle dont le menu est ouvert
 
 const LACET := PI / 4
 const TANGAGE := deg_to_rad(38.0)
+const PRES := 8.0              # le plus près et le plus loin, en mètres visibles
+const LOIN := 110.0
 
 var cible := Vector3(16, 0, 28)
 var largeur := 36.0            # nombre de mètres visibles en largeur dans la zone libre
@@ -20,8 +22,11 @@ var _largeur_lisse := 78.0
 var _doigts := {}
 var _souris := false
 var _parcours := 0.0
-var _ecart := 0.0
-var _elan := Vector2.ZERO
+var _ecart := 0.0              # écart entre les deux doigts, et leur milieu
+var _milieu := Vector2.ZERO
+var _elan := Vector2.ZERO      # vitesse du glissement, gardée un instant quand le doigt se lève
+var _bouge := 0                # moment du dernier mouvement
+var _ombre := 0.0
 
 
 func _ready() -> void:
@@ -36,9 +41,9 @@ func vue_generale() -> void:
 
 ## Au début d'une partie : l'accueil, le studio et la rédaction.
 func vue_depart() -> void:
-	cible = Vector3(23.0, 0, 29.0)
+	cible = Vector3(17.0, 0, 26.0)
 	var libre := zone.size * get_viewport().get_visible_rect().size
-	largeur = 49.0 if libre.x < libre.y else 70.0
+	largeur = 31.0 if libre.x < libre.y else 62.0
 
 
 var _retenue := []
@@ -60,6 +65,21 @@ func montrer(cle: String) -> void:
 	_cadrer(Donnees.SALLES[cle].zone, 1.06)
 
 
+## Amène une salle au milieu de l'écran sans changer de menu, d'assez loin pour voir ses voisines.
+func vers(cle: String) -> void:
+	_cadrer(Donnees.SALLES[cle].zone, 1.35)
+
+
+## Boutons + et - de l'écran.
+func rapprocher(f: float) -> void:
+	largeur = clampf(largeur * f, PRES, LOIN)
+
+
+## Le joueur est-il en train de bouger la vue ? (l'image est alors plus fréquente)
+func en_mouvement() -> bool:
+	return not _doigts.is_empty() or _souris or Time.get_ticks_msec() - _bouge < 700 or _cible_lisse.distance_to(cible) > 0.05 or absf(_largeur_lisse - largeur) > 0.1
+
+
 ## Choisit la distance pour que ce rectangle du sol tienne dans la partie libre de l'écran.
 func _cadrer(r: Rect2, marge: float) -> void:
 	cible = Vector3(r.get_center().x, 0, r.get_center().y)
@@ -72,11 +92,18 @@ func _cadrer(r: Rect2, marge: float) -> void:
 
 func _process(delta: float) -> void:
 	var k := 1.0 - exp(-delta * 7.0)
-	if _doigts.is_empty() and _elan.length() > 4.0:
+	if _doigts.is_empty() and _elan.length() > 6.0:
 		_deplacer(_elan * delta)
-		_elan *= exp(-delta * 5.0)
+		_elan *= exp(-delta * 5.5)
 	_cible_lisse = _cible_lisse.lerp(cible, k)
 	_largeur_lisse = lerpf(_largeur_lisse, largeur, k)
+	_placer()
+	if monde and _doigts.is_empty() and absf(_ombre - size) > 0.6 and absf(_largeur_lisse - largeur) < 0.5:
+		_ombre = size          # les ombres se règlent une fois la vue arrêtée, pas pendant le geste
+		monde.portee_ombres(size * 1.32 + 44.0)
+
+
+func _placer() -> void:
 	var ecran := get_viewport().get_visible_rect().size
 	par_pixel = _largeur_lisse / maxf(ecran.x * zone.size.x, 50.0)
 	keep_aspect = KEEP_HEIGHT
@@ -85,11 +112,14 @@ func _process(delta: float) -> void:
 	basis = Basis.looking_at(avant)
 	var recul := size * 0.66 + 30.0          # assez loin pour voir tout le sol et les immeubles de devant, assez près pour de belles ombres
 	far = size * 1.4 + 90.0
-	if monde:
-		monde.portee_ombres(size * 1.32 + 44.0)
 	# La zone libre n'est pas au milieu de l'écran quand un menu est ouvert
-	var centre := (zone.position + zone.size * 0.5) * ecran - ecran * 0.5
+	var centre := _centre() - ecran * 0.5
 	position = _cible_lisse - basis.x * centre.x * par_pixel + basis.y * centre.y * par_pixel - avant * recul
+
+
+## Milieu de la partie libre de l'écran, en pixels : c'est là que se trouve la cible.
+func _centre() -> Vector2:
+	return (zone.position + zone.size * 0.5) * get_viewport().get_visible_rect().size
 
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -97,11 +127,14 @@ func _unhandled_input(e: InputEvent) -> void:
 		if e.pressed:
 			if _doigts.is_empty():
 				_parcours = 0.0
-			_elan = Vector2.ZERO
+				_saisir()
 			_doigts[e.index] = e.position
-			_ecart = _distance()
+			_tenir()
 		elif _doigts.has(e.index):      # l'appui a bien commencé sur le décor, pas sur un menu
 			_doigts.erase(e.index)
+			_tenir()
+			if not _doigts.is_empty() or Time.get_ticks_msec() - _bouge > 70:
+				_elan = Vector2.ZERO          # le doigt s'est arrêté avant de se lever
 			if _doigts.is_empty() and _parcours < 12.0:
 				_elan = Vector2.ZERO
 				_toucher(e.position)
@@ -109,53 +142,100 @@ func _unhandled_input(e: InputEvent) -> void:
 		_doigts[e.index] = e.position
 		_parcours += e.relative.length()
 		if _doigts.size() == 1:
-			_deplacer(e.relative)
-			_elan = e.velocity.limit_length(1600.0)
+			_glisser(e.position - _milieu)
+			_milieu = e.position
 		elif _doigts.size() == 2:
-			var d := _distance()
-			if _ecart > 0.0 and d > 0.0:
-				_zoomer(_ecart / d)
-			_ecart = d
 			_parcours = 99.0
-			_elan = Vector2.ZERO
+			_pincer()
 	elif e is InputEventMouseButton and e.device != -1:
 		if e.button_index == MOUSE_BUTTON_WHEEL_UP and e.pressed:
-			_zoomer(0.9)
+			_molette(e.position, 0.9)
 		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN and e.pressed:
-			_zoomer(1.11)
+			_molette(e.position, 1.11)
 		elif e.button_index == MOUSE_BUTTON_LEFT:
 			if e.pressed:
 				_parcours = 0.0
 				_souris = true
+				_saisir()
 			elif _souris:
 				_souris = false
+				if Time.get_ticks_msec() - _bouge > 70:
+					_elan = Vector2.ZERO
 				if _parcours < 8.0:
+					_elan = Vector2.ZERO
 					_toucher(e.position)
 	elif e is InputEventMouseMotion and e.device != -1 and _souris and e.button_mask & MOUSE_BUTTON_MASK_LEFT:
 		_parcours += e.relative.length()
-		_deplacer(e.relative)
+		_glisser(e.relative)
 
 
-func _distance() -> float:
-	if _doigts.size() < 2:
-		return 0.0
+## Le doigt se pose : la vue s'arrête net, sous le doigt.
+func _saisir() -> void:
+	cible = _cible_lisse
+	largeur = _largeur_lisse
+	_elan = Vector2.ZERO
+	_bouge = Time.get_ticks_msec()
+
+
+## Repart de la position actuelle des doigts : rien ne saute quand un doigt se pose ou se lève.
+func _tenir() -> void:
 	var v := _doigts.values()
-	return (v[0] as Vector2).distance_to(v[1])
+	if v.size() == 1:
+		_milieu = v[0]
+	elif v.size() >= 2:
+		_milieu = ((v[0] as Vector2) + v[1]) * 0.5
+		_ecart = (v[0] as Vector2).distance_to(v[1])
 
 
-func _zoomer(f: float) -> void:
-	largeur = clampf(largeur * f, 7.0, 110.0)
-	_largeur_lisse = lerpf(_largeur_lisse, largeur, 0.5)
+func _glisser(r: Vector2) -> void:
+	var t := Time.get_ticks_msec()
+	var duree := maxf(t - _bouge, 4.0) / 1000.0
+	_bouge = t
+	_elan = _elan.lerp((r / duree).limit_length(1800.0), 0.4)
+	_deplacer(r)
+	_cible_lisse = cible
 
 
-## Déplacement du doigt (en pixels) -> déplacement au sol.
+## Deux doigts : le point du sol qui est entre eux reste entre eux.
+func _pincer() -> void:
+	var avant := _milieu
+	var ecart := _ecart
+	_tenir()
+	_bouge = Time.get_ticks_msec()
+	_elan = Vector2.ZERO
+	if ecart > 1.0 and _ecart > 1.0:
+		_zoomer(ecart / _ecart, avant, _milieu)
+
+
+func _molette(p: Vector2, f: float) -> void:
+	_saisir()
+	_zoomer(f, p, p)
+
+
+## Change la distance : ce qui était sous le point `avant` se retrouve sous le point `apres`.
+func _zoomer(f: float, avant: Vector2, apres: Vector2) -> void:
+	var c := _centre()
+	var pp := _largeur_lisse / maxf(get_viewport().get_visible_rect().size.x * zone.size.x, 50.0)
+	var l := clampf(_largeur_lisse * f, PRES, LOIN)
+	var pp2 := pp * l / _largeur_lisse
+	largeur = l
+	_largeur_lisse = l
+	_aller(cible + _au_sol(avant - c) * pp - _au_sol(apres - c) * pp2)
+	_cible_lisse = cible
+	par_pixel = pp2
+
+
+## Déplacement sur l'écran (en pixels) -> déplacement au sol, pour un mètre par pixel.
+func _au_sol(r: Vector2) -> Vector3:
+	return Vector3(cos(LACET), 0, -sin(LACET)) * r.x + Vector3(sin(LACET), 0, cos(LACET)) * r.y / sin(TANGAGE)
+
+
 func _deplacer(r: Vector2) -> void:
-	var droite := Vector3(cos(LACET), 0, -sin(LACET))
-	var vers_nous := Vector3(sin(LACET), 0, cos(LACET))
-	var d := (droite * -r.x - vers_nous * r.y / sin(TANGAGE)) * par_pixel
-	cible.x = clampf(cible.x + d.x, -10.0, 80.0)
-	cible.z = clampf(cible.z + d.z, -8.0, 66.0)
-	_cible_lisse = _cible_lisse.lerp(cible, 0.6)
+	_aller(cible - _au_sol(r) * par_pixel)
+
+
+func _aller(p: Vector3) -> void:
+	cible = Vector3(clampf(p.x, -10.0, 80.0), 0, clampf(p.z, -8.0, 66.0))
 
 
 func _toucher(p: Vector2) -> void:

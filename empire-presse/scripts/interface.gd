@@ -3,28 +3,31 @@ extends CanvasLayer
 ## Tous les menus. L'écran est construit par le code, pensé pour un téléphone tenu debout ;
 ## sur un écran large, le menu ouvert se range à droite.
 
-const NUIT := Color("15233f")
-const MARINE := Color("1f3a6d")
-const BLEU := Color("2563c9")
-const ORANGE := Color("ff7a1a")
-const VERT := Color("1f9d55")
+const NUIT := Color("0f1d45")
+const MARINE := Color("1f4bc4")
+const BLEU := Color("2c66ea")
+const BANDEAU := Color("173a9e")
+const ORANGE := Color("ffa31a")
+const BRUN := Color("5a2600")          # icônes et textes posés sur l'orange
+const VERT := Color("17a055")
 const VERT_TXT := Color("12783f")
-const ROUGE := Color("d7263d")
+const ROUGE := Color("e0332f")
 const OR := Color("ffc93c")
-const PAPIER := Color("eef2f9")
+const PAPIER := Color("e8eefb")
 const CARTE := Color("ffffff")
 const ENCRE := Color("16213a")
 const DOUX := Color("56607a")
 const TRAIT := Color("d5dcea")
-const ONGLETS := [["construire", "Construire"], ["personnel", "Recruter"], ["programmes", "Programmes"], ["finances", "Finances"], ["stats", "Statistiques"]]
-const ICONE_ONGLET := {"construire": "construire", "personnel": "equipe", "programmes": "editions", "finances": "argent", "stats": "bilan"}
-const COULEUR_SALLE := {"accueil": "e9a800", "redaction": "2563c9", "studio": "d7263d", "emissions": "7340a8", "parking": "5a6377", "pause": "e0641c", "montage": "7b4fa3", "regie": "16809c", "reunion": "8a5a34", "technique": "2f6f9c", "stockage": "3f8f5a", "archives": "0f8a5f", "imprimerie": "a23b72"}
+const ONGLETS := [["construire", "Construire"], ["personnel", "Recruter"], ["programmes", "Programmes"], ["finances", "Finances"], ["stats", "Objectifs"]]
+const ICONE_ONGLET := {"construire": "construire", "personnel": "equipe", "programmes": "editions", "finances": "argent", "stats": "etoile"}
+const COULEUR_SALLE := {"accueil": "e9a800", "redaction": "2563c9", "studio": "d7263d", "emissions": "7340a8", "quiz": "0f8f94", "parking": "5a6377", "pause": "e0641c", "montage": "7b4fa3", "regie": "16809c", "reunion": "8a5a34", "technique": "2f6f9c", "stockage": "3f8f5a", "archives": "0f8a5f", "imprimerie": "a23b72"}
 const RECETTES := {"Publicité": "Plus il y a de public, plus elle rapporte.", "Petites annonces": "Payées par les visiteurs, à l'accueil.", "Distributeurs": "Boissons et biscuits vendus.", "Site et abonnés": "Selon le nombre d'abonnés.",
-	"Journal papier": "Vendu chaque matin à 6h.", "Sponsors": "Versé à chaque journal télévisé.", "Marchés": "Missions faites par tes reporters.", "Missions": "Récompenses.", "Aide à la presse": "Pour t'aider quand la caisse est vide."}
+	"Journal papier": "Vendu en ville par tes camions.", "Sponsors": "Versé à chaque journal télévisé.", "Marchés": "Missions faites par tes reporters.", "Missions": "Récompenses.", "Aide à la presse": "Pour t'aider quand la caisse est vide."}
 const DEPENSES := {"Salaires": "Payés un peu à chaque heure.", "Électricité": "Selon le matériel installé.", "Internet": "Liaison et site.", "Entretien": "Selon le nombre de meubles.", "Production": "Émissions, sujets, invités.", "Matériel": "Ce que tu as débloqué ou amélioré.",
-	"Recrutement": "Prime d'arrivée.", "Formation": "Une étoile de plus.", "Marketing": "Affiches dans la ville.", "Réparations": "Matériel en panne.", "Impression": "Encre et papier."}
+	"Recrutement": "Prime d'arrivée.", "Formation": "Une étoile de plus.", "Marketing": "Affiches dans la ville.", "Réparations": "Matériel en panne.", "Impression": "Encre et papier, payés sur les ventes."}
 const LIEU := {"studio": "le studio TV", "redaction": "la rédaction"}                                  # pour les phrases du guide
 const OBJET := {"plateau": "la table du journal", "camera": "la caméra", "bureau_r": "le bureau de reporter"}
+const MUSIQUE := "res://assets/musique/sahel.mp3"
 const AWA := {"look": 4, "femme": true, "metier": "commercial"}      # la guide
 
 var normal: Font
@@ -39,6 +42,7 @@ var portrait := true
 var vue := {}                  # menu ouvert : {"type": …, …}
 var muet := false
 var ombres := true
+var musique := true
 var _mesure := 0.0
 var _images := 0
 var _lent := 0
@@ -52,9 +56,11 @@ var _heure: Label
 var _jour: Label
 var _antenne: Label
 var _antenne_p: Control
-var _puces := {}
-var _ligne_puces: HBoxContainer
-var _haut_h := 104.0
+var _public: Label
+var _jauge_rep: JaugeRonde
+var _haut_h := 80.0
+var _b_reglages: Button
+var _zoom: VBoxContainer
 var _gauche: VBoxContainer
 var _pastille: PanelContainer
 var _droite: VBoxContainer
@@ -72,8 +78,6 @@ var _defile: ScrollContainer
 var _guide: PanelContainer
 var _guide_txt: Label
 var _guide_n: Label
-var _guide_voir: Button
-var _guide_lieu := ""
 var _main: MainGuide
 var _reperes := {}             # boutons du menu ouvert que la main peut montrer
 var _vise = null               # bouton que la main montre en ce moment
@@ -88,12 +92,16 @@ var _voile: ColorRect
 var _fenetre: PanelContainer
 var _f_contenu: VBoxContainer
 var _a_refaire := false
+var _guidait := false
 var _attente := 0.0
 var _vivants: Array[Callable] = []
 var _sons := {}
+var _air: AudioStreamPlayer      # la musique de fond (dans le navigateur, c'est la page qui la joue)
 var _lecteurs := []
 var _confirme := ""
 var _marge_haut := 0.0
+var _vif := 2.0
+var _tard := 60.0          # combien de temps on attend encore la partie gardée en ligne
 var _marge_bas := 0.0
 var _suite := []               # fenêtres en attente
 var _fenetre_f := Callable()
@@ -117,9 +125,9 @@ func _notification(q: int) -> void:
 
 func _ready() -> void:
 	get_tree().quit_on_go_back = false
-	normal = load("res://assets/polices/Barlow-Medium.woff2")
-	gras = load("res://assets/polices/Barlow-Bold.woff2")
-	titre = load("res://assets/polices/BarlowCondensed-Bold.woff2")
+	normal = load("res://assets/polices/Nunito-Bold.woff2")
+	gras = load("res://assets/polices/Nunito-ExtraBold.woff2")
+	titre = load("res://assets/polices/Nunito-Black.woff2")
 	monde = get_node("../Monde")
 	camera = get_node("../Camera")
 	camera.monde = monde
@@ -146,15 +154,37 @@ func _ready() -> void:
 
 ## Pas de menu d'accueil : on arrive directement dans la chaîne.
 func demarrer() -> void:
-	if Partie.d.is_empty() and not Partie.charger():
-		Partie.nouvelle_partie()
+	if Partie.d.is_empty():
+		var debut := Time.get_ticks_msec()
+		while not Nuage.pret() and Time.get_ticks_msec() - debut < 9000:      # la page cherche la partie gardée en ligne
+			await get_tree().create_timer(0.15).timeout
+		if not Partie.charger():
+			Partie.nouvelle_partie()
 	_reglages_lire()
+	_installer()
+	if Partie.d.tuto == 0 and Partie.guide_bloque():
+		_ouvrir_fenetre(_bienvenue)
+	for i in 4:
+		await get_tree().process_frame
+	Nuage.affiche()
+
+
+func _installer() -> void:
 	monde.installer()
 	camera.vue_depart()
 	fermer()
 	_rafraichir()
-	if Partie.d.tuto == 0 and Partie.guide_bloque():
-		_ouvrir_fenetre(_bienvenue)
+
+
+## La partie gardée en ligne a répondu après le départ, et elle est plus récente : on la reprend.
+func _nuage_tardif() -> void:
+	var v = Nuage.tardif(Partie.charge_le)
+	if typeof(v) == TYPE_DICTIONARY and Partie.reprendre(v):
+		while _voile.visible:
+			_fermer_fenetre()
+		_reglages_lire()
+		_installer()
+		_message("Ta partie en ligne est de retour", "bien", "")
 
 
 func son(n: String) -> void:
@@ -212,12 +242,12 @@ func _bouton(t: String, action: Callable, fond := MARINE, actif := true, taille 
 	b.focus_mode = Control.FOCUS_NONE
 	b.disabled = not actif
 	for e in ["normal", "hover", "pressed", "disabled"]:
-		var s := _style(fond, 12, 8)
-		s.content_margin_left = 14
-		s.content_margin_right = 14
+		var s := _style(fond, 7, 8)
+		s.content_margin_left = 13
+		s.content_margin_right = 13
 		b.add_theme_stylebox_override(e, s)
 	_teinter(b, fond)
-	var col := ENCRE if fond.get_luminance() > 0.55 else Color.WHITE
+	var col := _encre(fond)
 	for c in ["font_color", "font_hover_color", "font_pressed_color"]:
 		b.add_theme_color_override(c, col)
 	b.add_theme_color_override("font_disabled_color", Color("69738a"))
@@ -227,15 +257,20 @@ func _bouton(t: String, action: Callable, fond := MARINE, actif := true, taille 
 	return b
 
 
+## Couleur du texte et des icônes posés sur ce fond.
+func _encre(fond: Color) -> Color:
+	return BRUN if fond == ORANGE else (ENCRE if fond.get_luminance() > 0.62 else Color.WHITE)
+
+
 ## Bouton en relief : le bord du bas est plus foncé, et il s'enfonce quand on appuie.
 func _teinter(b: Button, fond: Color) -> void:
-	for e in [["normal", fond, 4], ["hover", fond.lightened(0.06), 4], ["pressed", fond.darkened(0.08), 1], ["disabled", Color("dde2ec"), 4]]:
+	for e in [["normal", fond, 5], ["hover", fond.lightened(0.05), 5], ["pressed", fond.darkened(0.06), 1], ["disabled", Color("d5dcea"), 5]]:
 		var s := b.get_theme_stylebox(e[0]) as StyleBoxFlat
 		s.bg_color = e[1]
-		s.border_color = (e[1] as Color).darkened(0.26 if e[0] != "disabled" else 0.1)
+		s.border_color = Color("e8641c") if fond == ORANGE and e[0] != "disabled" else (e[1] as Color).darkened(0.30 if e[0] != "disabled" else 0.12)
 		s.border_width_bottom = e[2]
 		s.content_margin_bottom = 7.0 + e[2]
-		s.content_margin_top = 11.0 - e[2]
+		s.content_margin_top = 12.0 - e[2]
 
 
 func _icone(nom: String, taille := 22, col := Color.WHITE) -> TextureRect:
@@ -259,20 +294,20 @@ func _au_centre(b: Control, c: Control, taille: int) -> void:
 	b.add_child(c)
 
 
-func _bouton_icone(nom: String, action: Callable, fond := MARINE, taille := 44, col := Color.WHITE) -> Button:
+func _bouton_icone(nom: String, action: Callable, fond := BLEU, taille := 46, col := Color.TRANSPARENT) -> Button:
 	var b := _bouton("", action, fond)
 	b.custom_minimum_size = Vector2(taille, taille)
-	_au_centre(b, _icone(nom, int(taille * 0.52), col), int(taille * 0.52))
+	_au_centre(b, _icone(nom, int(taille * 0.56), col if col.a > 0.0 else _encre(fond)), int(taille * 0.56))
 	return b
 
 
 func _tuile(nom: String, fond: Color, taille := 40) -> PanelContainer:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", _style(fond, int(taille * 0.26), int(taille * 0.2)))
+	p.add_theme_stylebox_override("panel", _style(fond, int(taille * 0.17), int(taille * 0.2)))
 	p.custom_minimum_size = Vector2(taille, taille)
 	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	p.add_child(_icone(nom, int(taille * 0.58)))
+	p.add_child(_icone(nom, int(taille * 0.58), _encre(fond)))
 	return p
 
 
@@ -293,7 +328,7 @@ func _colonne(sep := 6) -> VBoxContainer:
 
 func _ajoute_carte(parent: Control, fond := CARTE, bord := TRAIT, sep := 8, marge := 11) -> VBoxContainer:
 	var p := PanelContainer.new()
-	var s := _style(fond, 13, marge, bord, 1)
+	var s := _style(fond, 9, marge, bord, 1)
 	s.border_width_bottom = 3
 	p.add_theme_stylebox_override("panel", s)
 	p.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -304,15 +339,15 @@ func _ajoute_carte(parent: Control, fond := CARTE, bord := TRAIT, sep := 8, marg
 	return v
 
 
-func _etiquette(t: String, fond: Color, col := Color.WHITE, taille := 13) -> PanelContainer:
+func _etiquette(t: String, fond: Color, col := Color.TRANSPARENT, taille := 13) -> PanelContainer:
 	var p := PanelContainer.new()
-	var s := _style(fond, 7, 2)
+	var s := _style(fond, 5, 1)
 	s.content_margin_left = 8
 	s.content_margin_right = 8
 	p.add_theme_stylebox_override("panel", s)
 	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	p.add_child(_texte(t, taille, col, gras))
+	p.add_child(_texte(t, taille, col if col.a > 0.0 else _encre(fond), gras))
 	return p
 
 
@@ -389,91 +424,84 @@ func _construire() -> void:
 	etiquettes.set_anchors_preset(Control.PRESET_FULL_RECT)
 	etiquettes.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	racine.add_child(etiquettes)
-	# En haut : l'argent, l'heure, les réglages, puis réputation, public, abonnés
+	# En haut : la réputation dans la jauge ronde, l'argent, l'heure
 	_haut = PanelContainer.new()
-	var sh := _style(Color(NUIT, 0.95), 16, 9)
-	_haut.add_theme_stylebox_override("panel", sh)
+	_haut.add_theme_stylebox_override("panel", _style(Color.TRANSPARENT, 0, 0))
 	racine.add_child(_haut)
-	var v := _colonne(7)
-	_haut.add_child(v)
-	var h := _ligne(9)
-	v.add_child(h)
-	h.add_child(_tuile("argent", VERT, 42))
-	var va := _colonne(-4)
+	var h := _ligne(5)
+	_haut.add_child(h)
+	var hg0 := _ligne(-12)
+	hg0.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(hg0)
+	_jauge_rep = JaugeRonde.new()
+	_jauge_rep.police = titre
+	_jauge_rep.custom_minimum_size = Vector2(76, 76)
+	_jauge_rep.z_index = 1
+	_jauge_rep.touche.connect(func(): son("clic"); ouvrir({"type": "stats"}))
+	hg0.add_child(_jauge_rep)
+	var va := _colonne(4)
 	va.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	h.add_child(va)
-	_argent = _coupe("0 F", 27, Color.WHITE, titre)
-	va.add_child(_argent)
-	var hn := _ligne(4)
-	_net_i = _icone("hausse", 11, Color("6fe39a"))
-	_net = _coupe("", 14, Color("6fe39a"), gras)
-	hn.add_child(_net_i)
-	hn.add_child(_net)
-	va.add_child(hn)
-	var vt := _colonne(-4)
+	hg0.add_child(va)
+	var b1 := _bandeau(va, 36, 18)
+	b1.add_child(_icone("argent", 24, Color("5fe08d")))
+	_argent = _coupe("0 F", 21, Color.WHITE, titre)
+	b1.add_child(_argent)
+	var b2 := _bandeau(va, 27, 18, NUIT)
+	_net_i = _icone("hausse", 13, Color("6fe39a"))
+	b2.add_child(_net_i)
+	_net = _texte("", 14, Color("6fe39a"), gras)
+	b2.add_child(_net)
+	_espace(b2)
+	b2.add_child(_icone("audience", 16, Color("8fc7ff")))
+	_public = _texte("0", 14, Color.WHITE, gras)
+	b2.add_child(_public)
+	var vt := _colonne(4)
 	vt.size_flags_horizontal = Control.SIZE_SHRINK_END
 	vt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	vt.custom_minimum_size.x = 128
+	vt.custom_minimum_size.x = 142
 	h.add_child(vt)
-	var ht := _ligne(7)
-	ht.alignment = BoxContainer.ALIGNMENT_END
-	_jour = _texte("Jour 1", 15, Color("b9c8e6"), gras)
-	_jour.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	ht.add_child(_jour)
-	_heure = _texte("07:00", 27, Color.WHITE, titre)
-	ht.add_child(_heure)
-	vt.add_child(ht)
-	var hd := _ligne(5)
-	hd.alignment = BoxContainer.ALIGNMENT_END
+	var b3 := _bandeau(vt, 36, 9)
+	_jour = _coupe("Jour 1", 14, Color("c3d5ff"), gras)
+	b3.add_child(_jour)
+	_heure = _texte("07:00", 21, Color.WHITE, titre)
+	b3.add_child(_heure)
+	var b4 := _bandeau(vt, 27, 9, NUIT)
 	_antenne_p = _tuile_point()
-	hd.add_child(_antenne_p)
-	_antenne = _texte("", 13, Color("ffb9c1"), gras)
-	hd.add_child(_antenne)
-	vt.add_child(hd)
-	var br := _bouton_icone("reglages", func(): ouvrir({"type": "reglages"}), Color("33528c"), 44)
-	br.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	h.add_child(br)
-	_ligne_puces = _ligne(6)
-	v.add_child(_ligne_puces)
-	for q in [["rep", "etoile", OR], ["audience", "audience", Color("8fc7ff")], ["abonnes", "abonnes", Color("8ff0b4")]]:
-		var p := PanelContainer.new()
-		var s := _style(Color("2a4377"), 9, 4)
-		s.content_margin_left = 8
-		s.content_margin_right = 8
-		p.add_theme_stylebox_override("panel", s)
-		p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var hp := _ligne(5)
-		hp.add_child(_icone(q[1], 16, q[2]))
-		var l := _coupe("", 14, Color.WHITE, gras)
-		hp.add_child(l)
-		p.add_child(hp)
-		_ligne_puces.add_child(p)
-		_puces[q[0]] = l
-	(_puces.rep.get_parent().get_parent() as Control).size_flags_stretch_ratio = 1.55
+	b4.add_child(_antenne_p)
+	_antenne = _coupe("", 13, Color("ffb9c1"), gras)
+	b4.add_child(_antenne)
+	_b_reglages = _bouton_icone("reglages", func(): ouvrir({"type": "reglages"}), Color(NUIT, 0.72), 46)
+	_b_reglages.mouse_filter = Control.MOUSE_FILTER_STOP
+	racine.add_child(_b_reglages)
+	_zoom = _colonne(7)
+	racine.add_child(_zoom)
+	for q in [["plus", 0.72], ["moins", 1.39]]:
+		var bz := _bouton_icone(q[0], func(): camera.rapprocher(q[1]), Color(NUIT, 0.72), 48)
+		bz.mouse_filter = Control.MOUSE_FILTER_STOP
+		_zoom.add_child(bz)
 	# À gauche : missions, plan général. À droite : les occasions.
 	_gauche = _colonne(8)
 	racine.add_child(_gauche)
-	var bm := _bouton_icone("mission", func(): ouvrir({"type": "stats"}), ORANGE, 52)
+	var bm := _bouton_icone("mission", func(): ouvrir({"type": "stats"}), BLEU, 54)
 	bm.mouse_filter = Control.MOUSE_FILTER_STOP
 	_gauche.add_child(bm)
 	_pastille = _etiquette("1", ROUGE, Color.WHITE, 13)
-	_pastille.position = Vector2(34, -6)
+	_pastille.position = Vector2(36, -6)
 	bm.add_child(_pastille)
-	var bc := _bouton_icone("carte", func(): fermer(); camera.vue_generale(), MARINE, 52)
+	var bc := _bouton_icone("carte", func(): fermer(); camera.vue_generale(), Color(NUIT, 0.72), 54)
 	bc.mouse_filter = Control.MOUSE_FILTER_STOP
 	_gauche.add_child(bc)
-	_b_reporters = _bouton_icone("journalistes", func(): ouvrir({"type": "reportages"}), Color("0f8a5f"), 52)
+	_b_reporters = _bouton_icone("journalistes", func(): ouvrir({"type": "reportages"}), Color("0f9a66"), 54)
 	_b_reporters.mouse_filter = Control.MOUSE_FILTER_STOP
 	_gauche.add_child(_b_reporters)
-	_n_reporters = _etiquette("1", ORANGE, Color("2b1100"), 13)
-	_n_reporters.position = Vector2(34, -6)
+	_n_reporters = _etiquette("1", ORANGE, BRUN, 13)
+	_n_reporters.position = Vector2(36, -6)
 	_b_reporters.add_child(_n_reporters)
 	_droite = _colonne(8)
 	racine.add_child(_droite)
 	# Message court, sous le haut de l'écran
 	_info = PanelContainer.new()
-	_info.add_theme_stylebox_override("panel", _style(Color(NUIT, 0.96), 12, 9))
+	_info.add_theme_stylebox_override("panel", _style(Color(NUIT, 0.94), 7, 9))
 	_info.visible = false
 	_info.gui_input.connect(_toucher_info)
 	_info_c = _ligne(9)
@@ -481,7 +509,7 @@ func _construire() -> void:
 	racine.add_child(_info)
 	# Awa, la guide : ce qu'il faut faire maintenant
 	_guide = PanelContainer.new()
-	var sg := _style(CARTE, 16, 8, ORANGE, 3)
+	var sg := _style(CARTE, 10, 8, ORANGE, 3)
 	sg.shadow_color = Color(0.03, 0.06, 0.14, 0.30)
 	sg.shadow_size = 6
 	_guide.add_theme_stylebox_override("panel", sg)
@@ -497,29 +525,26 @@ func _construire() -> void:
 	_guide_txt = _texte("", 17, ENCRE, gras, true)
 	_guide_txt.add_theme_constant_override("line_spacing", -2)
 	vg.add_child(_guide_txt)
-	_guide_voir = _bouton("Voir", func(): fermer(); camera.montrer(_guide_lieu), ORANGE)
-	_guide_voir.mouse_filter = Control.MOUSE_FILTER_STOP
-	_guide_voir.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	hg.add_child(_guide_voir)
 	# Gros boutons du bas
 	_bas = PanelContainer.new()
-	_bas.add_theme_stylebox_override("panel", _style(Color(NUIT, 0.95), 16, 7))
+	_bas.add_theme_stylebox_override("panel", _style(Color.TRANSPARENT, 0, 0))
 	racine.add_child(_bas)
-	var lb := _ligne(6)
+	var lb := _ligne(7)
 	_bas.add_child(lb)
 	for o in ONGLETS:
-		var b := _bouton("", func(): ouvrir({"type": o[0]}), ORANGE if o[0] == "construire" else Color("33528c"))
-		b.custom_minimum_size = Vector2(60, 62)
+		var b := _bouton("", func(): ouvrir({"type": o[0]}), ORANGE if o[0] == "construire" else BLEU)
+		b.custom_minimum_size = Vector2(60, 72)
+		b.mouse_filter = Control.MOUSE_FILTER_STOP
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var vb := _colonne(1)
 		vb.set_anchors_preset(Control.PRESET_FULL_RECT)
-		vb.offset_bottom = -4
+		vb.offset_bottom = -5
 		vb.alignment = BoxContainer.ALIGNMENT_CENTER
-		var col := Color("2b1100") if o[0] == "construire" else Color.WHITE
-		var ic := _icone(ICONE_ONGLET[o[0]], 26, col)
+		var col := BRUN if o[0] == "construire" else Color.WHITE
+		var ic := _icone(ICONE_ONGLET[o[0]], 32, col)
 		ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		vb.add_child(ic)
-		var l := _texte(o[1], 14, col, titre)
+		var l := _texte(o[1], 12, col, gras)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		vb.add_child(l)
 		b.add_child(vb)
@@ -527,7 +552,7 @@ func _construire() -> void:
 		_onglets[o[0]] = b
 	# Le menu ouvert
 	_panneau = PanelContainer.new()
-	var sp := _style(PAPIER, 20, 0)
+	var sp := _style(PAPIER, 14, 0)
 	sp.shadow_color = Color(0.03, 0.06, 0.14, 0.35)
 	sp.shadow_size = 10
 	_panneau.add_theme_stylebox_override("panel", sp)
@@ -537,14 +562,14 @@ func _construire() -> void:
 	_panneau.add_child(pv)
 	var tete := PanelContainer.new()
 	var st := _style(MARINE, 0, 8)
-	st.corner_radius_top_left = 20
-	st.corner_radius_top_right = 20
+	st.corner_radius_top_left = 14
+	st.corner_radius_top_right = 14
 	st.content_margin_left = 11
 	tete.add_theme_stylebox_override("panel", st)
 	pv.add_child(tete)
 	var ligne := _ligne(9)
 	tete.add_child(ligne)
-	_p_retour = _bouton_icone("retour", _reculer, Color("33528c"), 44)
+	_p_retour = _bouton_icone("retour", _reculer, BLEU, 46)
 	ligne.add_child(_p_retour)
 	_p_icone = PanelContainer.new()
 	_p_icone.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -557,7 +582,7 @@ func _construire() -> void:
 	tv.add_child(_p_titre)
 	_p_sous = _coupe("", 14, Color("c3d1ec"), normal)
 	tv.add_child(_p_sous)
-	_p_fermer = _bouton_icone("fermer", fermer, ROUGE, 44)
+	_p_fermer = _bouton_icone("fermer", fermer, ROUGE, 46)
 	ligne.add_child(_p_fermer)
 	var m1 := MarginContainer.new()
 	for c in ["margin_left", "margin_right", "margin_top"]:
@@ -586,7 +611,7 @@ func _construire() -> void:
 	_voile.visible = false
 	racine.add_child(_voile)
 	_fenetre = PanelContainer.new()
-	_fenetre.add_theme_stylebox_override("panel", _style(PAPIER, 20, 16, Color.WHITE, 2))
+	_fenetre.add_theme_stylebox_override("panel", _style(PAPIER, 14, 15, Color.WHITE, 3))
 	_voile.add_child(_fenetre)
 	_f_contenu = _colonne(10)
 	_fenetre.add_child(_f_contenu)
@@ -596,6 +621,54 @@ func _construire() -> void:
 	_main.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_main.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	racine.add_child(_main)
+
+
+## Un bandeau bleu de l'écran de jeu.
+func _bandeau(parent: Control, haut: int, gauche: int, fond := BANDEAU) -> HBoxContainer:
+	var p := PanelContainer.new()
+	var s := _style(Color(fond, 0.94), 5, 0)
+	s.content_margin_left = gauche
+	s.content_margin_right = 9
+	p.add_theme_stylebox_override("panel", s)
+	p.custom_minimum_size.y = haut
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var h := _ligne(5)
+	p.add_child(h)
+	parent.add_child(p)
+	return h
+
+
+## La réputation, sur 100 : un anneau orange autour d'un disque clair.
+class JaugeRonde extends Control:
+	signal touche
+	var police: Font
+	var valeur := 0.0
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_STOP
+
+	func montrer(v: float) -> void:
+		if int(v * 4.0) != int(valeur * 4.0):
+			valeur = v
+			queue_redraw()
+
+	func _gui_input(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			touche.emit()
+
+	func _draw() -> void:
+		var c := size / 2.0
+		var r := minf(size.x, size.y) / 2.0
+		draw_circle(c, r, Color("0f1d45"))
+		draw_arc(c, r - 6.5, 0.0, TAU, 60, Color("2a3f7d"), 7.0, true)
+		draw_arc(c, r - 6.5, -PI / 2.0, -PI / 2.0 + TAU * clampf(valeur / 100.0, 0.02, 1.0), 60, Color("ff8a3c"), 7.0, true)
+		draw_circle(c, r - 13.0, Color("d8f1fb"))
+		var t := str(int(valeur))
+		var l := police.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
+		var p := police.get_string_size("%", HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+		draw_string(police, c + Vector2(-(l + p) / 2.0, 8), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color("0f1d45"))
+		draw_string(police, c + Vector2(-(l + p) / 2.0 + l + 1.0, 8), "%", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("0f1d45"))
 
 
 func _tuile_point() -> Control:
@@ -626,26 +699,28 @@ func _disposer() -> void:
 	var l := minf(t.x - 12.0, 560.0) if portrait else minf(t.x - 480.0, 520.0)
 	var x := (t.x - l) / 2.0 if portrait else 8.0
 	_boite(_haut, Rect2(x, _marge_haut, l, 0))
-	_boite(_bas, Rect2(x, t.y - 80.0 - _marge_bas, l, 78.0))
-	_taille_panneau()
+	_boite(_bas, Rect2(x, t.y - 74.0 - _marge_bas, l, 72.0))
 	_placer_guide()
+	_taille_panneau()
 	_placer_info()
 	_centrer()
 
 
-## La bulle d'Awa : en haut pendant le guide, en bas quand il n'y a plus qu'à attendre le journal.
+## La bulle d'Awa, sous le haut de l'écran. Elle disparaît avec Awa à la fin du guide.
 func _placer_guide() -> void:
 	var t := get_viewport().get_visible_rect().size
 	var guide := Partie.guide_bloque()
-	_ligne_puces.visible = not guide
 	_haut.size.y = 0
 	_haut_h = _marge_haut + _haut.get_combined_minimum_size().y
 	var l := _haut.size.x
 	var h := maxf(_guide.get_combined_minimum_size().y, 72.0)
-	_boite(_guide, Rect2(_haut.position.x, _haut_h + 6.0 if guide else t.y - 80.0 - _marge_bas - h - 10.0, l, h))
+	_boite(_guide, Rect2(_haut.position.x, _haut_h + 6.0, l, h))
 	var y := _haut_h + 8.0 + (h + 6.0 if guide else 0.0)
+	var droite := _haut.position.x + l if portrait else t.x - 8.0
 	_gauche.position = Vector2(_haut.position.x, y)
-	_droite.position = Vector2((_haut.position.x + l if portrait else t.x) - 58.0 - (0.0 if portrait else 8.0), y)
+	_b_reglages.position = Vector2(droite - 48.0, y)
+	_droite.position = Vector2(droite - 58.0, y + 56.0)
+	_zoom.position = Vector2(droite - 50.0, t.y - 74.0 - _marge_bas - 112.0)
 
 
 func _part() -> float:
@@ -657,11 +732,11 @@ func _part() -> float:
 func _taille_panneau() -> void:
 	var t := get_viewport().get_visible_rect().size
 	var sp := _panneau.get_theme_stylebox("panel") as StyleBoxFlat
-	sp.corner_radius_bottom_left = 0 if portrait else 20
+	sp.corner_radius_bottom_left = 0 if portrait else 14
 	sp.corner_radius_bottom_right = sp.corner_radius_bottom_left
-	for c in [_gauche, _droite]:      # le menu ouvert laisse toute la place à la salle
-		c.visible = not (portrait and _panneau.visible)
-	var haut := 104.0 if not Partie.guide_bloque() else 154.0
+	for c in [_gauche, _droite, _b_reglages, _zoom]:      # le menu ouvert laisse toute la place à la salle
+		c.visible = not _panneau.visible or not portrait and c == _gauche
+	var haut := _haut_h + 6.0 + (_guide.size.y + 6.0 if Partie.guide_bloque() else 0.0)
 	if portrait:
 		var l := minf(t.x, 580.0)
 		var h := maxf(t.y * _part(), minf(430.0, t.y - 46.0 - haut))
@@ -714,7 +789,7 @@ func fermer() -> void:
 	_placer_info()
 	_actualiser()
 	if Partie.guide_bloque():
-		camera.vue_generale()          # toutes les salles sous les yeux, pour trouver la suivante
+		camera.vers(Partie.tuto()[4])          # la salle de l'étape suivante, bien visible
 
 
 func _reculer() -> void:
@@ -736,7 +811,7 @@ func _voir(m: Array) -> void:
 	var a: String = m[0].get_slice(":", 0)
 	var b: String = m[0].get_slice(":", 1) if ":" in m[0] else ""
 	match a:
-		"programmes", "sponsors", "emissions": ouvrir({"type": "programmes"})
+		"programmes", "sponsors", "emissions", "quiz": ouvrir({"type": "programmes"})
 		"reportages", "envois", "marches": ouvrir({"type": "reportages"})
 		"jt", "audience", "rang":
 			fermer()
@@ -842,17 +917,7 @@ func _conseil() -> Array:
 			if type == "":
 				return [_b_reporters, "Touche le micro vert : ce sont tes reporters."]
 			return ferme
-	# Dernière étape : il n'y a plus qu'à attendre le journal
-	if not Partie.jt_possible():
-		_guide_lieu = "studio"
-		return [null, "Il manque un journaliste au studio."]
-	var p := Partie.programme(Partie.d.minute)
-	if p.genre == "jt":
-		_guide_lieu = "studio"
-		return [null, "Ton journal est en direct ! Il dure 2 heures, donc 2 minutes pour toi."]
-	_guide_lieu = "pause"
-	var s: int = posmod(Partie.prochain_jt().heure - Partie.d.minute, 1440)
-	return [null, "Ton journal commence dans %s. En attendant, l'équipe déjeune." % ("%d s" % s if s < 100 else "%d min" % roundi(s / 60.0))]
+	return [null, ""]
 
 
 ## Une étape vient-elle de finir dans ce menu ? (pour dire bravo)
@@ -863,17 +928,15 @@ func d_ici(t: Array) -> bool:
 ## Suit à chaque image le bouton ou la salle que la main doit montrer.
 func _guider(delta: float) -> void:
 	var t := Partie.tuto()
-	_guide.visible = t.size() > 0 and not _voile.visible and (Partie.guide_bloque() or vue.is_empty())
+	_guide.visible = Partie.guide_bloque() and t.size() > 0 and not _voile.visible      # une fois le guide fini, Awa s'en va
 	if not _guide.visible:
 		_main.cible = Vector2.INF
 		return
 	var q := _conseil()
-	var bloque := Partie.guide_bloque()
 	_guide_n.text = "Awa, ta guide · étape %d sur %d" % [Partie.d.tuto + 1, Donnees.TUTO.size()]
 	if _guide_txt.text != q[1]:
 		_guide_txt.text = q[1]
 		_placer_guide.call_deferred()
-	_guide_voir.visible = not bloque
 	if q[0] == null:
 		_main.cible = Vector2.INF
 	elif q[0] is Control:
@@ -889,9 +952,9 @@ func _guider(delta: float) -> void:
 		var ecran := get_viewport().get_visible_rect().size
 		var libre := Rect2(camera.zone.position * ecran, camera.zone.size * ecran).grow(-14.0)
 		_perdu = 0.0 if libre.has_point(p) else _perdu + delta
-		if _perdu > 1.6:          # la salle n'est plus à l'écran : on montre tout l'immeuble
+		if _perdu > 1.6:          # la salle n'est plus à l'écran : on y retourne
 			_perdu = 0.0
-			camera.vue_generale()
+			camera.vers(q[0])
 		_main.cible = p.clamp(libre.position, libre.end)
 	if not q[0] is Control:
 		_vise = null
@@ -908,7 +971,7 @@ func _alleger(delta: float) -> void:
 	var vitesse := _images / _mesure
 	_mesure = 0.0
 	_images = 0
-	_lent = _lent + 1 if vitesse < 26.0 else 0
+	_lent = _lent + 1 if vitesse < 22.0 else 0
 	if _lent < 2 or _allege > 2:
 		return
 	_lent = 0
@@ -922,8 +985,18 @@ func _alleger(delta: float) -> void:
 func _process(delta: float) -> void:
 	if Partie.d.is_empty():
 		return
+	# Sur un téléphone : 60 images par seconde quand on bouge la vue ou un menu, 30 sinon, pour qu'il ne chauffe pas
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or camera.en_mouvement():
+		_vif = 1.2
+	_vif -= delta
+	Engine.max_fps = 60 if _vif > 0.0 else 30
 	if delta < 0.5:
 		_alleger(delta)
+	if _tard > 0.0:
+		_tard -= delta
+		if Nuage.pret():
+			_tard = 0.0
+			_nuage_tardif()
 	_guider(delta)
 	_attente -= delta
 	if _info.visible:
@@ -978,7 +1051,7 @@ func _actualiser() -> void:
 	_argent.add_theme_color_override("font_color", Color.WHITE if d.argent >= 0 else Color("ff9aa5"))
 	var n := Partie.net_du_jour()
 	var c := Color("6fe39a") if n > 0 else (Color("ffb0a0") if n < 0 else Color("b9c8e6"))
-	_net.text = "%s%s\u00a0F aujourd'hui" % ["+" if n > 0.0 else "", Donnees.court(n)] if Partie.est_ouvert() else "0\u00a0F · la nuit"
+	_net.text = "%s%s\u00a0F" % ["+" if n > 0.0 else "", Donnees.court(n)] if Partie.est_ouvert() else "0\u00a0F"
 	_net.add_theme_color_override("font_color", c)
 	_net_i.texture = load("res://assets/icones/%s.svg" % ("hausse" if n > 0 else ("baisse" if n < 0 else "moins")))
 	_net_i.modulate = c
@@ -992,12 +1065,13 @@ func _actualiser() -> void:
 		_antenne.text = p.nom
 	elif Partie.est_ouvert() and Partie.jt_possible() and d.minute < 1140:
 		_antenne.text = "JT à " + Donnees.heure_dite(Partie.prochain_jt().heure)
+	elif d.tirage > 0:
+		_antenne.text = "Impression %d %%" % roundi(100.0 * d.imprimes / d.tirage) if d.imprimes < d.tirage else "Camions à charger"
 	else:
 		_antenne.text = p.nom
 	_antenne.add_theme_color_override("font_color", Color("ff9aa5") if p.genre == "jt" else Color("b9c8e6"))
-	_puces.rep.text = "%d · %s" % [int(d.rep), Donnees.RANGS[Partie.rang()].nom]
-	_puces.audience.text = Donnees.nombre(d.audience)
-	_puces.abonnes.text = Donnees.nombre(d.abonnes)
+	_jauge_rep.montrer(d.rep)
+	_public.text = Donnees.court(d.audience)
 	var pretes := 0
 	for m in d.missions:
 		if Partie.mission_prete(m):
@@ -1009,7 +1083,8 @@ func _actualiser() -> void:
 	(_n_reporters.get_child(0) as Label).text = str(libres)
 	for b in _gauche.get_children():          # les boutons arrivent un par un, quand on en a besoin
 		b.visible = not Partie.guide_bloque() or b == _b_reporters and Partie.tuto()[0] == "envois"
-	if _ligne_puces.visible == Partie.guide_bloque():
+	if _guidait != Partie.guide_bloque():
+		_guidait = Partie.guide_bloque()
 		_placer_guide()
 		_taille_panneau()
 
@@ -1043,7 +1118,7 @@ func _placer_info() -> void:
 		_info.position = Vector2(_haut.position.x, _guide.position.y + _guide.size.y + 6.0)
 		_info.size = Vector2(_haut.size.x, 0)
 		return
-	_info.position = Vector2(_haut.position.x + (0.0 if ouvert else 60.0), _haut_h + (4.0 if ouvert else 8.0))
+	_info.position = Vector2(_haut.position.x + (0.0 if ouvert else 62.0), _haut_h + (4.0 if ouvert else 8.0))
 	_info.size = Vector2(_haut.size.x - (0.0 if ouvert else 124.0), 0)
 
 
@@ -1060,13 +1135,13 @@ func _evenement(nom: String, i: Dictionary) -> void:
 		"tuto":
 			son("bien")
 			_message("Bravo ! +%s" % Donnees.francs(i.gain), "bien", "")
-			if i.fini:
-				_ouvrir_fenetre(_fin_tuto)
-			elif Partie.d.tuto == Donnees.TUTO_LIBRE:      # le reporter part, l'horloge démarre : on regarde
+			if Partie.d.tuto >= Donnees.TUTO_LIBRE:      # le reporter part, l'horloge démarre : Awa dit au revoir
 				fermer()
 				camera.vue_depart()
+				_ouvrir_fenetre(_fin_tuto)
 		"meuble": son("bien")
-		"journaux", "impression": son("presse")
+		"impression": son("presse")
+		"camion_rentre": son("argent")
 		"heure":
 			if i.r > 0.0:
 				son("argent")
@@ -1184,14 +1259,22 @@ func _nouveau_rang(r: int) -> void:
 
 
 func _fin_tuto() -> void:
-	_f_titre("Ton premier journal est fini !", "studio", ROUGE, "Voici comment marche ta chaîne.")
+	var h0 := _ligne(12)
+	h0.add_child(portraits.cadre(AWA, 78, Color("ffe2c7")))
+	var v0 := _colonne(0)
+	v0.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	v0.add_child(_texte("À toi de jouer !", 25, ENCRE, titre, true))
+	v0.add_child(_texte("Ton studio est prêt et ton reporter est parti. Je te laisse diriger ta chaîne.", 15, DOUX, normal, true))
+	h0.add_child(v0)
+	_f_contenu.add_child(h0)
 	var c := _ajoute_carte(_f_contenu, CARTE, TRAIT, 7)
 	for q in [["horloge", MARINE, "Une minute du jeu dure une seconde. Les journaux passent à 9h30, midi et 19h, et durent 2 heures."], ["argent", VERT, "L'argent arrive à chaque heure. Plus tu as de public, plus tu gagnes."],
-			["journalistes", Color("0f8a5f"), "Envoie tes reporters chaque jour : sans reportages, le journal est moins regardé."], ["eclair", Color("b8551a"), "Des clients te proposent des marchés. Si tu acceptes, tes reporters font la mission."],
-			["construire", ORANGE, "Touche une salle pour débloquer et améliorer son matériel."]]:
+			["journalistes", Color("0f9a66"), "Envoie tes reporters chaque jour : sans reportages, le journal est moins regardé."],
+			["imprimerie", Color("a23b72"), "La nuit, les imprimeurs travaillent. Les camions vendent le journal en ville au matin."],
+			["construire", ORANGE, "Touche une salle pour débloquer et améliorer son matériel et son décor."]]:
 		var h := _ligne(10)
 		h.add_child(_tuile(q[0], q[1], 34))
-		h.add_child(_texte(q[2], 16, ENCRE, normal, true))
+		h.add_child(_texte(q[2], 15, ENCRE, normal, true))
 		c.add_child(h)
 	_f_contenu.add_child(_bouton("C'est parti", _fermer_fenetre, ORANGE, true, 18))
 
@@ -1324,19 +1407,23 @@ func _gain_salle(cle: String) -> String:
 	match cle:
 		"accueil": return "%d visiteurs / h · %s / h" % [roundi(Partie.visites_par_heure()), Donnees.francs(Partie.visites_par_heure() * Partie.prix_annonce())]
 		"redaction": return "%s · %s" % [_nb(Partie.d.reportages.size(), "reportage prêt"), _nb(Partie.reporters_libres().size(), "reporter libre")]
-		"emissions":
-			if not Partie.emission_possible():
+		"emissions", "quiz":
+			if not Partie.emission_possible(cle):
 				return "Il faut un journaliste et un caméraman"
-			return _nb(roundi(Partie.avancement("programmes")), "émission prévue") + " chaque jour"
+			return _nb(Partie.d.grille.filter(func(g): return Partie.studio_de(g) == cle).size(), "émission prévue") + " chaque jour"
 		"studio": return "Note du studio %d / 100 · pub %s / h" % [roundi(Partie.note_studio() * 100), Donnees.francs(Partie.recette_pub() * 60)]
-		"parking", "technique": return "Antenne captée par %s personnes" % Donnees.nombre(Partie.portee())
+		"parking": return "Camions : %s journaux par nuit" % Donnees.nombre(Partie.charge_camions())
+		"technique": return "Antenne captée par %s personnes" % Donnees.nombre(Partie.portee())
 		"pause": return "Moral de l'équipe : %d / 100" % roundi(Partie.moral())
 		"montage": return "Reportages montés : +%d %%" % roundi(minf(24.0, s.montage * 0.13))
 		"regie": return "Note du studio %d / 100" % roundi(Partie.note_studio() * 100)
 		"reunion": return "Prix des publicités : +%d %%" % roundi(s.pub)
 		"archives": return "%s abonnés · %s / h" % [Donnees.nombre(Partie.d.abonnes), Donnees.francs(Partie.recette_web())]
-		"stockage": return "Usure évitée : %d %% · matériel %d %%" % [roundi(s.proprete), roundi(s.stock)]
-		"imprimerie": return "%s journaux par jour" % Donnees.nombre(minf(s.papier, Partie.demande_journaux()))
+		"stockage": return "Salles propres : %d %% · usure -%d %%" % [roundi(Partie.proprete() * 100.0), roundi(s.proprete)]
+		"imprimerie":
+			if Partie.d.tirage > 0:
+				return "%s journaux imprimés sur %s" % [Donnees.nombre(Partie.d.imprimes), Donnees.nombre(Partie.d.tirage)]
+			return "%s journaux prévus cette nuit" % Donnees.nombre(Partie.tirage_prevu())
 	return Donnees.SALLES[cle].texte
 
 
@@ -1385,20 +1472,32 @@ func _salle(cle: String) -> void:
 		_fiche(id)
 	else:
 		_section("Que veux-tu poser ?", _entete)
-	# Tous les meubles de la salle
-	var g := GridContainer.new()
-	g.columns = 3 if _panneau.size.x < 500.0 else 4
-	g.add_theme_constant_override("h_separation", 7)
-	g.add_theme_constant_override("v_separation", 7)
-	g.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	g.mouse_filter = Control.MOUSE_FILTER_PASS
-	_contenu.add_child(g)
-	for k in nb:
-		var q := "%s:%d" % [cle, k]
-		var b := _vignette(q, id)
-		g.add_child(b)
-		if Partie.niveau(q) == 0 and not _reperes.has(Partie.place(q)[0]):
-			_reperes[Partie.place(q)[0]] = b
+	# Tous les meubles de la salle, puis le décor
+	for deco in [false, true]:
+		var l := []
+		for k in nb:
+			if _est_deco("%s:%d" % [cle, k]) == deco:
+				l.append("%s:%d" % [cle, k])
+		if l.is_empty():
+			continue
+		if deco:
+			_section("Décor", null, "%d / %d" % [l.filter(func(q): return Partie.niveau(q) > 0).size(), l.size()])
+		var g := GridContainer.new()
+		g.columns = 3 if _panneau.size.x < 500.0 else 4
+		g.add_theme_constant_override("h_separation", 7)
+		g.add_theme_constant_override("v_separation", 7)
+		g.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		g.mouse_filter = Control.MOUSE_FILTER_PASS
+		_contenu.add_child(g)
+		for q in l:
+			var b := _vignette(q, id)
+			g.add_child(b)
+			if Partie.niveau(q) == 0 and not _reperes.has(Partie.place(q)[0]):
+				_reperes[Partie.place(q)[0]] = b
+
+
+func _est_deco(id: String) -> bool:
+	return Donnees.MEUBLES[Partie.place(id)[0]].has("deco") or Partie.place(id)[0] == "plante"
 
 
 ## Ce qu'il vaut mieux montrer en premier : une panne, ou l'achat le moins cher.
@@ -1410,7 +1509,7 @@ func _premier(cle: String) -> String:
 		var p := float(Partie.prix_meuble(id)) if Partie.prix_meuble(id) > 0 else 1e11
 		if Partie.d.pannes.has(id):
 			p = -1.0
-		if Partie.place(id)[0] == "plante":
+		if _est_deco(id):
 			p += 1e6
 		if p < note:
 			note = p
@@ -1599,8 +1698,11 @@ func _etat(e: Dictionary) -> String:
 			if e.metier != "reporter":
 				return "À la maison"
 			return "Prêt à partir" if e.energie >= 25.0 and Partie.heure_d_envoi() else "Se repose"
-		"poste": return "À son poste"
-		"pause": return "En salle de pause"
+		"poste": return "Imprime le journal" if e.metier == "imprimeur" else "À son poste"
+		"pause": return "Se repose avant la nuit" if e.metier == "imprimeur" else "En salle de pause"
+		"charge": return "Charge le camion"
+		"menage": return "Nettoie : " + Donnees.SALLES[e.tache].nom.to_lower() if e.get("tache", "") != "" else "Fait le ménage"
+		"entretien": return "Entretient : " + Donnees.MEUBLES[Partie.place(e.tache)[0]].nom.to_lower() if e.get("tache", "") != "" else "À son poste"
 		"terrain":
 			for k in Partie.d.marches:
 				if k.id == e.mission:
@@ -1906,10 +2008,11 @@ func _liste_salles() -> void:
 func _programmes() -> void:
 	var d: Dictionary = Partie.d
 	_tete("Programmes", "3 journaux par jour, émissions à ton choix", "editions", ROUGE)
-	if not Partie.emission_possible():
-		var a := _ajoute_carte(_contenu, Color("fff1e4"), Color("f0bf94"), 8)
-		a.add_child(_texte("Pour présenter tes émissions, il faut un journaliste et un caméraman au studio des émissions.", 15, ENCRE, gras, true))
-		a.add_child(_bouton("Voir le studio des émissions", func(): ouvrir({"type": "salle", "cle": "emissions", "retour": {"type": "programmes"}}), ORANGE))
+	for q in [["emissions", "tes émissions", "au studio des émissions"], ["quiz", "tes quiz", "au studio des quiz"]]:
+		if not Partie.emission_possible(q[0]):
+			var a := _ajoute_carte(_contenu, Color("fff1e4"), Color("f0bf94"), 8)
+			a.add_child(_texte("Pour présenter %s, il faut un journaliste et un caméraman %s." % [q[1], q[2]], 15, ENCRE, gras, true))
+			a.add_child(_bouton("Voir le studio des " + q[0].replace("emissions", "émissions"), func(): ouvrir({"type": "salle", "cle": q[0], "retour": {"type": "programmes"}}), ORANGE))
 	# La une du prochain journal
 	var c := _ajoute_carte(_contenu)
 	if d.sujet < 0:
@@ -2037,8 +2140,14 @@ func _ligne_grille(m: int, genre: String, k) -> Button:
 func _choisir(k: int) -> void:
 	var m: int = Donnees.CASES[k]
 	_tete("Émission de %s" % Donnees.heure_dite(m), "Une heure d'antenne, tous les jours", "editions", ROUGE)
+	var rang_ := {"": 0, "emissions": 1, "quiz": 2}
 	var l: Array = Donnees.EMISSIONS.keys()
+	l.sort_custom(func(a, b): return rang_[Partie.studio_de(a)] * 100 + Donnees.EMISSIONS.keys().find(a) < rang_[Partie.studio_de(b)] * 100 + Donnees.EMISSIONS.keys().find(b))
+	var studio := ""
 	for cle in l:
+		if Partie.studio_de(cle) != studio:
+			studio = Partie.studio_de(cle)
+			_section(Donnees.SALLES[studio].nom)
 		var i: Dictionary = Donnees.EMISSIONS[cle]
 		var peut: bool = cle == "rediffusion" or Partie.materiel_emission(cle)
 		var prise: bool = Partie.d.grille[k] == cle
@@ -2096,7 +2205,7 @@ func _finances() -> void:
 	var lh := _texte("", 15, ENCRE, gras, true)
 	hh.add_child(lh)
 	c.add_child(hh)
-	var maj := func(): lh.text = "Cette heure : %s, versé à %dh" % [_signe(roundf(Partie.somme(d.heure_r) - Partie.somme(d.heure_p))), suivante] if Partie.est_ouvert() else "La nuit, tout est à zéro. Reprise à 6h."
+	var maj := func(): lh.text = "Cette heure : %s, versé à %dh" % [_signe(roundf(Partie.somme(d.heure_r) - Partie.somme(d.heure_p))), suivante] if Partie.est_ouvert() else "La nuit, rien n'est compté. Reprise à 6h."
 	maj.call()
 	_vivants.append(maj)
 	_section("Aujourd'hui, heure par heure")
@@ -2306,24 +2415,54 @@ func _mission(m: Array, i: int, faite := false) -> void:
 
 func _reglages_lire() -> void:
 	var f := ConfigFile.new()
-	if f.load("user://reglages.cfg") == OK:
-		muet = f.get_value("jeu", "muet", false)
-		ombres = f.get_value("jeu", "ombres", true)
-	monde.regler_ombres(ombres)
+	f.load("user://reglages.cfg")
+	var g: Dictionary = Partie.d.get("reglages", {})          # gardés avec la partie, donc aussi en ligne
+	muet = g.get("muet", f.get_value("jeu", "muet", false))
+	ombres = g.get("ombres", f.get_value("jeu", "ombres", true))
+	musique = g.get("musique", f.get_value("jeu", "musique", true))
+	_appliquer()
 
 
 func _reglages_ecrire() -> void:
+	Partie.d.reglages = {"muet": muet, "ombres": ombres, "musique": musique}
 	var f := ConfigFile.new()
-	f.set_value("jeu", "muet", muet)
-	f.set_value("jeu", "ombres", ombres)
+	for k in Partie.d.reglages:
+		f.set_value("jeu", k, Partie.d.reglages[k])
 	f.save("user://reglages.cfg")
-	monde.regler_ombres(ombres)
+	_appliquer()
 	_remplir()
+
+
+func _appliquer() -> void:
+	monde.regler_ombres(ombres)
+	Nuage.musique(musique)
+	if Nuage.web() or not ResourceLoader.exists(MUSIQUE):
+		return
+	if _air == null:
+		_air = AudioStreamPlayer.new()
+		_air.stream = load(MUSIQUE)
+		_air.stream.loop = true
+		add_child(_air)
+	if musique != _air.playing:
+		_air.playing = musique
 
 
 func _reglages() -> void:
 	_tete("Réglages", "La partie est sauvegardée toute seule", "reglages", Color("5a6377"))
-	for q in [["Sons", "muet" if muet else "son", not muet, func(): muet = not muet; _reglages_ecrire()], ["Ombres (à couper si le jeu ralentit)", "studio", ombres, func(): ombres = not ombres; _reglages_ecrire()]]:
+	var cs := _ajoute_carte(_contenu, Color("e6f7ec"), Color("8fd3a8"), 0, 9)
+	var hs := _ligne(10)
+	cs.add_child(hs)
+	hs.add_child(_tuile("valide", VERT, 38))
+	var ls := _texte("", 15, ENCRE, gras, true)
+	ls.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hs.add_child(ls)
+	var maj := func():
+		var t: String = {"oui": "Partie gardée en ligne et sur ce téléphone.", "attente": "Partie gardée sur ce téléphone. Copie en ligne en cours…"}.get(Nuage.en_ligne(), "Partie gardée sur ce téléphone.")
+		if ls.text != t:
+			ls.text = t
+	maj.call()
+	_vivants.append(maj)
+	for q in [["Musique", "bien", musique, func(): musique = not musique; _reglages_ecrire()], ["Bruitages", "muet" if muet else "son", not muet, func(): muet = not muet; _reglages_ecrire()], ["Ombres (à couper si le jeu ralentit)", "studio", ombres, func(): ombres = not ombres; _reglages_ecrire()]]:
 		var c := _ajoute_carte(_contenu, CARTE, TRAIT, 0, 8)
 		var h := _ligne(10)
 		c.add_child(h)
@@ -2336,9 +2475,10 @@ func _reglages() -> void:
 		h.add_child(b)
 	_section("Comment jouer")
 	var a := _ajoute_carte(_contenu, CARTE, TRAIT, 8)
-	for t in ["Glisse un doigt pour te déplacer, écarte deux doigts pour zoomer.", "Touche une salle pour débloquer du matériel, l'améliorer et recruter.", "Une minute du jeu dure une seconde. L'argent arrive à chaque heure.", "Les journaux passent à 9h30, midi et 19h. Ils durent 2 heures.",
+	for t in ["Glisse un doigt pour te déplacer. Écarte deux doigts, ou touche + et -, pour zoomer.", "Touche une salle pour débloquer du matériel, l'améliorer et recruter.", "Une minute du jeu dure une seconde. L'argent arrive à chaque heure.", "Les journaux passent à 9h30, midi et 19h. Ils durent 2 heures.",
 			"Avant et après le journal, journalistes et caméramans sont en salle de pause.", "Les reporters viennent quand tu les envoies : touche le micro vert. Au retour, ils donnent leur travail aux imprimeurs.", "Un client propose un marché ? Accepte, et tes reporters font la mission.",
-			"Un bon journal, c'est de bons reportages, un beau studio et une équipe en forme.", "La nuit, de 22h à 6h, tout est à zéro et tu ne perds rien.", "Tu ne peux pas perdre : si la caisse est vide, une aide arrive.", "Quand tu fermes le jeu, l'équipe continue seule pendant 2 heures."]:
+			"Un bon journal, c'est de bons reportages, un beau studio et une équipe en forme.", "Dès 20h, les techniciens entretiennent caméras et projecteurs. À 22h, les agents nettoient les salles.", "De 23h à 5h, on imprime le journal. Les camions partent vers 6h et rapportent l'argent des ventes.",
+			"Le décor de chaque salle rend l'équipe plus heureuse, donc plus rapide.", "La nuit, tu ne perds rien.", "Tu ne peux pas perdre : si la caisse est vide, une aide arrive.", "Quand tu fermes le jeu, l'équipe continue seule pendant 2 heures."]:
 		var h := _ligne(9)
 		var i := _icone("valide", 17, VERT_TXT)
 		i.size_flags_vertical = Control.SIZE_SHRINK_BEGIN

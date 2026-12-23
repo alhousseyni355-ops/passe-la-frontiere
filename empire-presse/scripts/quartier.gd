@@ -1,6 +1,7 @@
 class_name Quartier
 extends Node3D
-## La ville autour de l'immeuble, dans l'esprit de Paris : immeubles en pierre, toits de zinc, quais, métro, grande tour.
+## La ville autour de l'immeuble, dans l'esprit de Paris : immeubles en pierre, toits de zinc, quais, métro ;
+## et au loin, la Tour de l'Afrique de Bamako.
 ## Les immeubles hauts sont derrière et à gauche, ou de l'autre côté du fleuve : ils ne cachent jamais la chaîne.
 
 const RUE := -0.1
@@ -58,8 +59,6 @@ var _sols: Array[ShaderMaterial] = []
 var _halos: ShaderMaterial
 var _fenetres: ShaderMaterial
 var _voitures := []
-var _camion: Node3D
-var _camion_t := -1.0
 var _attente := []             # véhicules de reportage qui attendent un trou dans la circulation
 var _bateaux := []
 var _eau: ShaderMaterial
@@ -67,7 +66,7 @@ var _eau: ShaderMaterial
 
 static func texte(s: String, taille: int, col: Color, px := 0.01) -> Label3D:
 	if _police == null:
-		_police = load("res://assets/polices/BarlowCondensed-Bold.woff2")
+		_police = load("res://assets/polices/Nunito-Black.woff2")
 	var l := Label3D.new()
 	l.text = s
 	l.font = _police
@@ -115,13 +114,13 @@ func construire() -> void:
 	_eau = Maquette.matiere(CODE_EAU)
 	# Sols : pavés partout, puis trottoirs, rues et jardins
 	_sol([Rect2(-190, -140, 460, 202), Rect2(-190, 88, 460, 110)], "paves", RUE - 0.06)
-	_sol([Rect2(-170, 45, 420, 4), Rect2(-170, 57, 420, 5), Rect2(-6, -4, 6, 49), Rect2(0, -4, 69, 4), Rect2(65, 0, 4, 45), Rect2(33, 31, 32, 2), Rect2(33, 33, 2, 12), Rect2(60, 33, 5, 12), Rect2(47, 14, 18, 3), Rect2(47, 17, 3, 14),
+	_sol([Rect2(-170, 45, 420, 4), Rect2(-170, 57, 420, 5), Rect2(-6, -4, 6, 49), Rect2(0, -4, 69, 4), Rect2(65, 0, 4, 45), Rect2(33, 31, 32, 2), Rect2(33, 33, 2, 12),
 		Rect2(-14.5, -4, 2.5, 49), Rect2(-14.5, -13, 260, 3), Rect2(79, -4, 4, 49), Rect2(-170, 88, 420, 4)], "trottoir", RUE - 0.03)
 	_sol([Rect2(-170, 49, 420, 8), Rect2(-12, -120, 6, 165), Rect2(-12, -10, 262, 6), Rect2(69, -120, 10, 165), Rect2(70, 57, 8, 5), Rect2(-170, 103.5, 420, 7)], "goudron", RUE - 0.04)
 	_sol([Rect2(-12, 45, 6, 4), Rect2(69, 45, 10, 4), Rect2(70, 57, 8, 5), Rect2(70, 88, 8, 4)], "goudron", RUE - 0.02)
-	_sol([Rect2(51, 18.5, 13, 11.5), Rect2(-61, -61, 46, 55)], "gazon", RUE - 0.02)
+	_sol([Rect2(-61, -61, 46, 55)], "gazon", RUE - 0.02)
 	_sol([Rect2(-33, -61, 6, 55)], "trottoir", RUE - 0.015)
-	_sol([Rect2(35, 33, 25, 12)], "goudron", RUE, self, Color(1.12, 1.12, 1.16))
+	_sol([Rect2(35, 33, 30, 12)], "goudron", RUE, self, Color(1.12, 1.12, 1.16))
 	var e := Maquette.new()
 	e.sol(Rect2(-170, 62.3, 420, 25.7), FLEUVE, 1.0)
 	e.poser(self, _eau, false)
@@ -158,20 +157,17 @@ func construire() -> void:
 		var l := texte(q[0], q[1], q[2], 0.0056)
 		l.position = Vector3(8.0, RUE + q[3], 46.79)
 		add_child(l)
-	# Bassin du petit jardin
-	m.cylindre(Vector3(57.5, RUE, 24.3), 1.9, 1.9, 0.42, pierre.lightened(0.15), 24)
-	m.cylindre(Vector3(57.5, RUE + 0.425, 24.3), 1.6, 1.6, 0.02, Color("5fa9c9"), 24)
-	m.cylindre(Vector3(57.5, RUE + 0.3, 24.3), 0.22, 0.14, 0.9, pierre.lightened(0.2), 12)
-	m.cylindre(Vector3(57.5, RUE + 1.15, 24.3), 0.3, 0.62, 0.16, pierre.lightened(0.2), 16)
-	# Places de parking
-	for i in 5:
-		m.boite(Vector3(36.0 + i * 4.0, RUE + 0.012, 38.4), Vector3(0.12, 0.012, 7.4), Color("f6f3ea"), 0.0, 1.0)
-	for z in [36.2, 40.6]:
-		for q in [[0, -2, 4.0, 0.1], [0, 2, 4.0, 0.1], [-2, 0, 0.1, 4.0], [2, 0, 0.1, 4.0]]:
-			m.boite(Vector3(56.6 + q[0], RUE + 0.012, z + q[1]), Vector3(q[2], 0.012, q[3]), Color("ffd257"), 0.0, 1.0)
+	# Places de parking : deux camions, quatre véhicules de reportage, deux antennes
+	for x in [35.8, 40.2, 44.7, 48.5, 52.3, 56.1, 60.0]:
+		m.boite(Vector3(x, RUE + 0.012, 39.0), Vector3(0.12, 0.012, 8.4), Color("f6f3ea"), 0.0, 1.0)
+	for i in 6:                            # le quai des camions, en hachures jaunes
+		m.boite(Vector3(37.0 + i * 1.3, RUE + 0.012, 34.0), Vector3(0.16, 0.012, 1.4), Color("ffc93c"), 0.6, 1.0)
+	for z in [36.0, 40.4]:
+		for q in [[0, -1.9, 3.8, 0.1], [0, 1.9, 3.8, 0.1], [-1.9, 0, 0.1, 3.8], [1.9, 0, 0.1, 3.8]]:
+			m.boite(Vector3(62.6 + q[0], RUE + 0.012, z + q[1]), Vector3(q[2], 0.012, q[3]), Color("ffd257"), 0.0, 1.0)
 	m.poser(self, Objets.matiere())
 	_immeubles()
-	Objets.poser("fixe_tour", self, _mat, Vector3(-30, RUE, -35), 0.0, true)
+	Objets.poser("fixe_afrique", self, _mat, Vector3(-30, RUE, -35), 0.0, true)
 	Objets.poser("fixe_pont", self, _mat, Vector3(74, RUE, 75.1), 0.0, false)
 	for i in METROS.size():
 		var x: float = METROS[i][0]
@@ -186,20 +182,19 @@ func construire() -> void:
 		if absf(x - 74.0) > 6.0:
 			platanes.append([x, 60.0, i * 47.0, 1.0 + 0.06 * (i % 3)])
 	_semer("fixe_platane", platanes, true, 0.35)
-	_semer("fixe_platane", [[-4.6, 38.0, 30], [-4.6, 27.0, 110, 1.05], [-4.6, 16.0, 200], [-4.6, 5.0, 290, 1.05], [8.0, -2.8, 0], [20.0, -2.8, 80, 1.05], [32.0, -2.8, 160], [44.0, -2.8, 240, 1.05], [62.4, 28.4, 40], [52.6, 28.4, 130, 0.95]], true, 0.35)
-	_semer("fixe_arbre", [[-20, -10, 0, 1.3], [-20, -20, 60, 1.4], [-20, -48, 120, 1.3], [-40, -14, 200, 1.4], [-41, -24, 20, 1.3], [-40, -52, 80, 1.4], [-50, -10, 30, 1.3], [-50, -34, 150, 1.4], [-20, -58, 10, 1.4]], false)
-	_semer("fixe_fleurs", [[1.2, 45.7, 0], [3.0, 45.7, 180], [10.9, 45.7, 0], [18.4, 45.7, 180], [20.4, 45.7, 0], [24.4, 45.7, 180], [26.4, 45.7, 0], [30.4, 45.7, 180], [54.0, 19.6, 0], [57.5, 19.6, 0], [61.0, 19.6, 0], [54.6, 24.3, 90], [60.4, 24.3, 90]], false)
-	_semer("fixe_buisson", [[-0.9, 40.0, 90], [-0.9, 33.0, 90], [-0.9, 26.0, 90], [-0.9, 19.0, 90], [-0.9, 12.0, 90], [-0.9, 5.0, 90], [48.1, 19.0, 90], [48.1, 24.0, 90]], false)
-	var lampes := [[-1.0, 57.7], [13.0, 57.7], [27.0, 57.7], [41.0, 57.7], [55.0, 57.7], [-21.0, 57.7], [23.0, 48.4], [33.9, 48.4], [61.5, 48.4], [51.0, 17.6], [64.0, 17.6], [-5.4, 32.0], [-5.4, 10.0], [2.0, -3.4], [38.0, -3.4], [-34.4, -20.0], [-25.6, -20.0]]
+	_semer("fixe_platane", [[-4.6, 38.0, 30], [-4.6, 27.0, 110, 1.05], [-4.6, 16.0, 200], [-4.6, 5.0, 290, 1.05], [8.0, -2.8, 0], [20.0, -2.8, 80, 1.05], [32.0, -2.8, 160], [44.0, -2.8, 240, 1.05]], true, 0.35)
+	_semer("fixe_arbre", [[-20, -10, 0, 1.3], [-20, -20, 60, 1.4], [-20, -48, 120, 1.3], [-40, -14, 200, 1.4], [-46, -24, 20, 1.3], [-40, -52, 80, 1.4], [-50, -10, 30, 1.3], [-50, -34, 150, 1.4], [-20, -58, 10, 1.4]], false)
+	_semer("fixe_fleurs", [[1.2, 45.7, 0], [3.0, 45.7, 180], [10.9, 45.7, 0], [18.4, 45.7, 180], [20.4, 45.7, 0], [24.4, 45.7, 180], [26.4, 45.7, 0], [30.4, 45.7, 180]], false)
+	_semer("fixe_buisson", [[-0.9, 40.0, 90], [-0.9, 33.0, 90], [-0.9, 26.0, 90], [-0.9, 19.0, 90], [-0.9, 12.0, 90], [-0.9, 5.0, 90]], false)
+	var lampes := [[-1.0, 57.7], [13.0, 57.7], [27.0, 57.7], [41.0, 57.7], [55.0, 57.7], [-21.0, 57.7], [23.0, 48.4], [33.9, 48.4], [61.5, 48.4], [67.9, 8.0], [67.9, 26.0], [-5.4, 32.0], [-5.4, 10.0], [2.0, -3.4], [38.0, -3.4], [-34.4, -20.0], [-25.6, -20.0]]
 	_semer("fixe_reverbere", lampes, true, 0.25)
-	_semer("fixe_banc", [[22.4, 46.0, 0], [53.6, 21.8, -90], [61.6, 21.8, 90], [4.0, 60.8, 180], [34.0, 60.8, 180], [57.0, 60.8, 180]], true, 0.6)
-	_semer("fixe_poubelle", [[24.2, 46.0], [50.4, 20.0], [37.0, 60.8]], true, 0.3)
+	_semer("fixe_banc", [[22.4, 46.0, 0], [66.2, 16.0, 90], [66.2, 20.0, 90], [4.0, 60.8, 180], [34.0, 60.8, 180], [57.0, 60.8, 180]], true, 0.6)
+	_semer("fixe_poubelle", [[24.2, 46.0], [66.2, 18.0], [37.0, 60.8]], true, 0.3)
 	_semer("fixe_kiosque", [[28.6, 47.0, 0]], true)
 	obstacles.append(Rect2(27.2, 46.0, 2.8, 2.0))
 	_semer("fixe_colonne", [[-3.6, 43.6, 0, 1.1], [45.5, 59.0, 40, 1.1], [67.2, 38.0, 90, 1.1]], true, 0.9)
 	_semer("fixe_terrasse", [[-13.3, 39.0, 90, 1.1], [-13.3, 15.0, 90, 1.1], [15.0, -11.6, 0, 1.1], [51.0, -11.6, 0, 1.1]], false)
 	_semer("fixe_bouquiniste", range(9).map(func(i): return [-14.5 + i * 10.0, 61.5, 0, 1.15]) + range(9).map(func(i): return [-11.9 + i * 10.0, 61.5, 0, 1.15]), false)
-	_semer("fixe_moto", [[32.6, 46.2, 60], [43.0, 58.0, 90], [44.0, 58.0, 90]], true, 0.4)
 	# Halos des lampes, ombre au pied des murs
 	var h := Maquette.new()
 	for p in lampes:
@@ -207,7 +202,7 @@ func construire() -> void:
 	_halo(h, Vector3(14.5, RUE + 0.12, 46.4), 4.5)
 	h.poser(self, _halos, false)
 	var o := Maquette.new()
-	for q in [[Vector2(0, 45), Vector2(33, 45), Vector2(0, 1)], [Vector2(47, 14), Vector2(47, 31), Vector2(1, 0)], [Vector2(33, 45), Vector2(33, 31), Vector2(1, 0)], [Vector2(33, 31), Vector2(47, 31), Vector2(0, 1)], [Vector2(47, 14), Vector2(65, 14), Vector2(0, 1)], [Vector2(65, 0), Vector2(65, 14), Vector2(1, 0)]]:
+	for q in [[Vector2(0, 45), Vector2(33, 45), Vector2(0, 1)], [Vector2(33, 45), Vector2(33, 31), Vector2(1, 0)], [Vector2(33, 31), Vector2(65, 31), Vector2(0, 1)], [Vector2(65, 0), Vector2(65, 31), Vector2(1, 0)]]:
 		var a := Vector3(q[0].x, RUE + 0.02, q[0].y)
 		var b := Vector3(q[1].x, RUE + 0.02, q[1].y)
 		var d := Vector3(q[2].x, 0, q[2].y) * 1.1
@@ -269,30 +264,25 @@ func _halo(m: Maquette, p: Vector3, r: float) -> void:
 
 
 func _circulation() -> void:
-	for q in [["taxi", -44.0, 6.4], ["voiture_rouge", 4.0, 6.0], ["taxi", 40.0, 6.4], ["bus", 80.0, 5.8], ["moto", 22.0, 7.6], ["voiture_bleue", 104.0, 6.4],
-			["taxi", 96.0, -5.6], ["voiture_verte", 34.0, -5.4], ["taxi", 2.0, -5.8], ["voiture_bleue", -34.0, -5.6], ["moto", 55.0, -6.8], ["voiture_rouge", -66.0, -5.6]]:
+	for q in [["taxi", -44.0, 6.4], ["voiture_rouge", 4.0, 6.0], ["taxi", 40.0, 6.4], ["bus", 80.0, 5.8], ["voiture_verte", 22.0, 6.4], ["voiture_bleue", 104.0, 6.4],
+			["taxi", 96.0, -5.6], ["voiture_verte", 34.0, -5.4], ["taxi", 2.0, -5.8], ["voiture_bleue", -34.0, -5.6], ["voiture_rouge", -66.0, -5.6]]:
 		var n := Objets.poser("fixe_" + q[0], self, _mat, Vector3(q[1], RUE, 55.0 if q[2] < 0 else 51.2), 0.0 if q[2] > 0 else 180.0)
 		_voitures.append({"n": n, "v": q[2], "long": 9.5 if q[0] == "bus" else 6.6})
-	_camion = Objets.poser("fixe_camion", self, _mat, Vector3(-60, RUE, 51.2))
-	for s in [1, -1]:
-		var t := texte("LE JOURNAL", 120, Color("1f3a6d"), 0.0085)
-		t.position = Vector3(-0.85, 1.75, 1.075 * s)
-		t.rotation.y = 0.0 if s > 0 else PI
-		_camion.add_child(t)
-	_camion.visible = false
-
-
-## Le camion du journal vient charger devant l'immeuble, puis repart.
-func camion() -> void:
-	if _camion_t < 0.0:
-		_camion_t = 0.0
 
 
 ## Un véhicule de reportage entre dans la rue dès qu'il y a la place.
 ## debut : appelé quand il s'engage ; arret : où il s'arrête (sinon il quitte la ville) ; fin : appelé à l'arrivée.
-func engager(n: Node3D, x: float, debut: Callable, fin: Callable, arret := INF) -> void:
+## voie : dit si le trottoir est libre (le véhicule attend à sa place de parking) ; virage : temps pour rejoindre la rue.
+func engager(n: Node3D, x: float, debut: Callable, fin: Callable, arret := INF, voie := Callable(), virage := 0.0) -> void:
 	quitter(n)
-	_attente.append({"n": n, "x": x, "v": 10.0, "long": 6.6, "debut": debut, "fin": fin, "arret": arret, "pause": 0.0 if arret < INF else 0.9})
+	_attente.append({"n": n, "x": x, "v": 10.0, "long": 7.4 if arret == INF else 10.6, "debut": debut, "fin": fin, "arret": arret, "pause": virage, "voie": voie})
+
+
+## Appelé quand le véhicule n'est plus loin de son arrêt.
+func approche(n: Node3D, f: Callable) -> void:
+	for a in _attente:
+		if a.n == n:
+			a.approche = f
 
 
 func quitter(n: Node3D) -> void:
@@ -306,10 +296,13 @@ func vider() -> void:
 	_voitures = _voitures.filter(func(a): return not a.has("fin"))
 
 
-func _place_libre(x: float) -> bool:
+## Personne ne passe ici, ni n'arrive de derrière.
+func _place_libre(x: float, virage := 0.0) -> bool:
 	for a in _voitures:
-		if a.v > 0.0 and a.n.visible and absf(a.n.position.x - x) < 9.5:
-			return false
+		if a.v > 0.0 and a.n.visible:
+			var d: float = a.n.position.x - x
+			if d > -9.5 - a.v * virage and d < 9.5:
+				return false
 	return true
 
 
@@ -323,7 +316,7 @@ func _entrees() -> void:
 		var x: float = w.x
 		while w.arret < INF and x > -77.0 and not _place_libre(x):
 			x -= 3.0                            # il arrive de plus loin, derrière les autres
-		if _place_libre(x):
+		if _place_libre(x, w.pause) and (not w.voie.is_valid() or w.voie.call()):
 			_attente.erase(w)
 			w.n.position.x = x
 			w.n.visible = true
@@ -348,6 +341,9 @@ func rouler(delta: float) -> void:
 			if v.pause > 0.0:                   # il finit son virage
 				v.pause -= delta
 				continue
+			if v.has("approche") and v.arret - v.n.position.x < 13.0:
+				v.approche.call()
+				v.erase("approche")
 			v.n.position.x = minf(v.arret, v.n.position.x + minf(v.v * delta, _libre(v, v.n.position.x, 1.0)))
 			if v.n.position.x >= minf(v.arret, 123.0):
 				v.pause = INF
@@ -358,17 +354,8 @@ func rouler(delta: float) -> void:
 		var x: float = v.n.position.x
 		var sens := signf(v.v)
 		var pas: float = absf(v.v) * delta
-		if v.n != _camion or _camion_t < 0.0 or _camion_t > 3.5 or x + pas < 24.0:
-			x += sens * minf(pas, _libre(v, x, sens))
-		else:                                   # arrêté devant l'immeuble, on charge les journaux
-			x = 24.0
-			_camion_t += delta
+		x += sens * minf(pas, _libre(v, x, sens))
 		if absf(x - 23.0) > 100.0:
-			if v.n == _camion:
-				_voitures.erase(v)
-				_camion.visible = false
-				_camion_t = -1.0
-				break
 			var entree := 23.0 - sens * 100.0
 			if _libre(v, entree, sens) < 1.0:   # quelqu'un est déjà là : on attend hors de la ville
 				x = 23.0 + sens * 100.1
@@ -376,12 +363,6 @@ func rouler(delta: float) -> void:
 				x = entree
 				v.n.visible = Partie.d.is_empty() or Partie.est_ouvert() or randf() < 0.4
 		v.n.position.x = x
-	if _camion_t == 0.0 and not _camion.visible:
-		var c := {"n": _camion, "v": 11.0, "long": 8.2}
-		if _libre(c, -77.0, 1.0) > 1.0:
-			_camion.position.x = -77.0
-			_camion.visible = true
-			_voitures.append(c)
 
 
 ## Distance libre devant une voiture, pour ne jamais traverser celle de devant.

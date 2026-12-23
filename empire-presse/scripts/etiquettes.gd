@@ -68,6 +68,8 @@ func _salles(pp: float, ecran: Rect2) -> void:
 		if not ecran.has_point(q):
 			continue
 		var n := int(clampf(1.35 / pp, 11, 17))
+		var l := condensee.get_string_size(i.nom, HORIZONTAL_ALIGNMENT_LEFT, -1, n).x / 2.0 + n * 0.5 + 5.0
+		q.x = clampf(q.x, l, size.x - l)          # le nom reste entier au bord de l'écran
 		_pastille(q, i.nom, n, Color(0.07, 0.12, 0.24, 0.82), Color.WHITE)
 
 

@@ -113,6 +113,14 @@ class Objet:
             for k in (0, 1): bm.faces.new((A[k], A[k + 1], B[k + 1], B[k])); bm.faces.new([bm.verts.new(v.co - Vector((0, .006, 0))) for v in (B[k], B[k + 1], A[k + 1], A[k])])
         s._ajoute(bm, col, False); return s
 
+    def texte(s, x, y, z, t, h, col, police, ep=.006, larg=None, ry=0):
+        """Des lettres en relief, centrées sur x, tournées vers +Z ; h = hauteur des capitales, larg = largeur à ne pas dépasser."""
+        cu = bpy.data.curves.new("t", "FONT"); cu.body = t; cu.font = bpy.data.fonts.load(police, check_existing=True); cu.align_x = "CENTER"; cu.resolution_u = 2; cu.extrude = ep / 2; cu.fill_mode = "FRONT"
+        ob = bpy.data.objects.new("t", cu); bm = bmesh.new(); me = ob.to_mesh(); bm.from_mesh(me); ob.to_mesh_clear(); bpy.data.objects.remove(ob); bpy.data.curves.remove(cu)
+        a, b = min(v.co.y for v in bm.verts), max(v.co.y for v in bm.verts); l = max(v.co.x for v in bm.verts) - min(v.co.x for v in bm.verts); k = h / (b - a); kx = min(k, larg / l) if larg else k
+        for v in bm.verts: v.co = Vector((v.co.x * kx, (v.co.y - a) * k, v.co.z))
+        bmesh.ops.transform(bm, matrix=Matrix.Translation((x, y, z)) @ Matrix.Rotation(math.radians(ry), 4, "Y"), verts=bm.verts); s._ajoute(bm, col, False); return s
+
     # -- objet Blender final
     def objet(s, sol=True, ao=True):
         me = bpy.data.meshes.new(s.nom); V = [(v.x, -v.z, v.y) for v in s.v]

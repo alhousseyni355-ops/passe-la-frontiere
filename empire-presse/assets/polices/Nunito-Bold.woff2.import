@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://rmtvx7cfcmic"
-path="res://.godot/imported/AbrilFatface.woff2-438b9f66904b93ba76b2e4c52c4b981b.fontdata"
+uid="uid://wgy26c5kjy1v"
+path="res://.godot/imported/Nunito-Bold.woff2-c43ee29221d7457fb73a75efe567dcae.fontdata"
 
 [deps]
 
-source_file="res://assets/polices/AbrilFatface.woff2"
-dest_files=["res://.godot/imported/AbrilFatface.woff2-438b9f66904b93ba76b2e4c52c4b981b.fontdata"]
+source_file="res://assets/polices/Nunito-Bold.woff2"
+dest_files=["res://.godot/imported/Nunito-Bold.woff2-c43ee29221d7457fb73a75efe567dcae.fontdata"]
 
 [params]
 

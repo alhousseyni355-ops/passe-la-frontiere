@@ -2,7 +2,7 @@ extends Node
 ## Vérifie le plan : meubles qui se touchent ou dépassent, postes inaccessibles, gens qui n'arrivent pas ou traversent quelque chose.
 ## Arguments : « plan », ou bien niveau du matériel (1 à 4) et heure de départ. Chaque essai couvre 3 h 20 du jeu.
 var fautes := 0
-var compte := {"livre": 0, "retour": 0}
+var compte := {"livre": 0, "retour": 0, "camion_part": 0, "camion_rentre": 0}
 
 
 func faute(t: String) -> void:
@@ -39,6 +39,9 @@ func _ready() -> void:
 					faute(pire)
 				for j in range(i + 1, nb):
 					var jd := "%s:%d" % [cle, j]
+					var plats := [Donnees.modele(Partie_place(id)), Donnees.modele(Partie_place(jd))]
+					if "tapis" in plats or ("art" in plats or "tele" in plats) and not ("art" in plats and "tele" in plats):
+						continue                       # sous les pieds, ou accroché au mur
 					for n in [4, 1]:
 						var q := _boite(id, n).intersection(_boite(jd, n))
 						if q.size.x > 0.06 and q.size.y > 0.06:
@@ -78,7 +81,7 @@ func _ready() -> void:
 				faute("dernier pas trop long vers %s : %.1f m" % [id, c[-2].distance_to(but.p)])
 		for q in Monde.sieges(id):
 			var c := m.chemin(Vector3(14.5, 0, 43), q.p)
-			if c.size() < 2 or c[-2].distance_to(q.p) > (2.95 if Partie_place(id) == "gradin" else 2.6):      # les gradins ont trois rangs
+			if c.size() < 2 or c[-2].distance_to(q.p) > (2.95 if Donnees.modele(Partie_place(id)) == "gradin" else 2.6):      # les gradins ont trois rangs
 				faute("siège difficile à atteindre : %s (%s)" % [id, Partie_place(id)])
 				break
 	Partie.acceleration = 2.0
@@ -91,12 +94,13 @@ func _ready() -> void:
 	var images := 0
 	var absents := {}
 	var trajets := 0
+	var genes := 0             # piétons touchés par un véhicule qui traverse le trottoir
 	var reposes := {}          # dernier endroit où chacun s'est arrêté
 	var pauses := 0
 	Partie.evenement.connect(_compter)
 	var rects := []
 	for id in Partie.d.meubles:
-		if not id.begins_with("parking"):
+		if not id.begins_with("parking") and Donnees.modele(Partie_place(id)) not in ["tapis", "art", "tele"]:
 			for q in Monde.emprise(id):
 				if minf(q.size.x, q.size.y) > 0.25:
 					rects.append([q.grow(-0.10), id])
@@ -136,22 +140,27 @@ func _ready() -> void:
 						dessus += 1
 		var route: Array = m.quartier._voitures.filter(func(v): return v.n.visible and v.v != 0.0)
 		trajets = maxi(trajets, route.filter(func(v): return v.has("fin")).size())
+		for id in m._meubles:
+			if id.begins_with("parking:") and m._meubles[id].visible and m._meubles[id].position.z > 44.5 and m._meubles[id].position.z < 50.0:
+				for g in m._foule + m.passants:
+					if absf(g.position.x - m._meubles[id].position.x) < 0.9 and absf(g.position.z - m._meubles[id].position.z) < 2.4:
+						genes += 1
 		for a in route.size():
 			for b in a:
-				if absf(route[a].n.position.z - route[b].n.position.z) < 2.0 and absf(route[a].n.position.x - route[b].n.position.x) < maxf(route[a].long, route[b].long) * 0.72:      # "long" : la longueur et l'espace qui suit
+				if absf(route[a].n.position.z - route[b].n.position.z) < 2.0 and absf(route[a].n.position.x - route[b].n.position.x) < minf(7.4, maxf(route[a].long, route[b].long)) * 0.72:      # "long" : la longueur et l'espace qui suit
 					faute("deux véhicules se touchent : %s et %s" % [route[a].n.position, route[b].n.position])
 		if images % 300 == 0:
 			for id in m.gens:
 				var g: Personnage = m.gens[id]
-				var ici: bool = g.infos.etat in ["poste", "ecrit", "pause", "livre"]
+				var ici: bool = g.infos.etat in ["poste", "ecrit", "pause", "livre", "charge", "menage", "entretien"]
 				pauses += 1 if g.infos.etat == "pause" and Batiment.salle_en(g.position.x, g.position.z) == "pause" else 0
-				absents[id] = absents.get(id, 0) + 1 if g.dehors and ici and Partie.est_ouvert() else 0
+				absents[id] = absents.get(id, 0) + 1 if g.dehors and ici else 0
 				if absents[id] > 3:
 					faute("%s n'est jamais revenu" % g.infos.metier)
 				if g.etat == "" and not g.occupe() and not g.dehors and g.infos.etat in ["poste", "ecrit"] and g.position.distance_to(Monde.poste_de(g.infos).p) > 0.3:
 					loin += 1
-	print("niveau %d, %s -> jour %d %s : mur %d, meuble %d, l'un sur l'autre %d (sur %d pas), mal placés %d, vus en salle de pause %d, retours %d, livraisons %d, véhicules %d" % [niveau, Donnees.heure(debut), Partie.d.jour, Donnees.heure(Partie.d.minute), mur, dedans, dessus, pas, loin, pauses, compte.retour, compte.livre, trajets])
-	if mur > 25 or loin > 0 or dedans > pas * 0.004 or dessus > pas * 0.01:
+	print("niveau %d, %s -> jour %d %s : mur %d, meuble %d, l'un sur l'autre %d (sur %d pas), mal placés %d, vus en salle de pause %d, retours %d, livraisons %d, véhicules %d, camions partis %d et revenus %d, piétons gênés %d" % [niveau, Donnees.heure(debut), Partie.d.jour, Donnees.heure(Partie.d.minute), mur, dedans, dessus, pas, loin, pauses, compte.retour, compte.livre, trajets, compte.camion_part, compte.camion_rentre, genes])
+	if mur > 25 or loin > 0 or dedans > pas * 0.004 or dessus > pas * 0.01 or genes > 12:
 		faute("déplacements")
 	_fin()
 
@@ -177,25 +186,33 @@ func _fin() -> void:
 	get_tree().quit(1 if fautes else 0)
 
 
-## Vingt minutes de circulation : aucune voiture n'en traverse une autre, le camion du journal vient et repart.
+## Vingt minutes de circulation : aucune voiture n'en traverse une autre, et les véhicules de la chaîne trouvent toujours leur place.
 func _circulation() -> void:
 	var q := Quartier.new()
 	add_child(q)
 	q.construire()
-	var venues := 0
+	var n := Node3D.new()
+	q.add_child(n)
+	var c := {"partis": 0, "revenus": 0, "attente": 0.0}
+	var dehors := false
 	for i in 36000:
-		if i % 3000 == 100:
-			q.camion()
-		var avant := q._camion.visible
+		if i % 1500 == 100:
+			n.position = Vector3(50 if not dehors else 12, -0.1, 51.2)
+			if dehors:
+				q.engager(n, 12.0, func(): pass, func():
+					c.revenus += 1
+					q.quitter(n), 53.0)
+			else:
+				q.engager(n, 50.0, func(): c.partis += 1, n.hide, INF, Callable(), 1.9)
+			dehors = not dehors
 		q.rouler(1.0 / 30.0)
-		venues += 1 if q._camion.visible and not avant else 0
 		for a in q._voitures.size():
 			for b in a:
 				var u: Dictionary = q._voitures[a]
 				var v: Dictionary = q._voitures[b]
 				if u.v * v.v > 0 and u.n.visible and v.n.visible and absf(u.n.position.x - v.n.position.x) < 5.5:
 					faute("deux véhicules se touchent : %.1f et %.1f (image %d)" % [u.n.position.x, v.n.position.x, i])
-	print("camion venu %d fois sur 12" % venues)
-	if venues < 11:
-		faute("le camion du journal reste bloqué")
+	print("véhicule parti %d fois et revenu %d fois sur 12" % [c.partis, c.revenus])
+	if c.partis < 12 or c.revenus < 12:
+		faute("un véhicule de la chaîne reste bloqué")
 	q.free()

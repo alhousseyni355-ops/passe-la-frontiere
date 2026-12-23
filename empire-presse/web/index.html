@@ -3,39 +3,150 @@
 <head>
 <meta charset="utf-8">
 <title>Empire Presse</title>
-<meta name="claude:search" content="Jeu de gestion 3D en français, dans le style tycoon, à jouer debout sur un téléphone. On dirige un groupe de presse et de télévision dans une ville africaine : construire et améliorer douze salles, recruter une équipe, présenter les journaux télévisés de 9h30, midi et 19h, choisir les émissions, imprimer un journal et signer des sponsors.">
+<meta name="claude:search" content="Jeu de gestion 3D en français, dans le style tycoon, à jouer debout sur un téléphone. On dirige une chaîne de télévision et un journal papier : équiper et décorer quatorze lieux, recruter une équipe, présenter les journaux télévisés de 9h30, midi et 19h, animer des émissions et des quiz, envoyer des reporters, imprimer le journal la nuit et le livrer en camion. La partie est gardée en ligne.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Abril+Fatface&family=Barlow:wght@500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
+<link rel="preload" as="image" href="fond.jpg">
 <style>
 :root{color-scheme:dark}
-*{box-sizing:border-box}
-html,body{margin:0;height:100%;overflow:hidden;background:#182a52;color:#fff;font:500 17px/1.45 Barlow,system-ui,sans-serif;touch-action:none}
-canvas{display:block;outline:none;width:100%;height:100%}
-#accueil{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;padding:24px;text-align:center;background:#182a52}
-#accueil.fini{display:none}
-#une{background:#fffdf6;color:#182a52;padding:22px 26px 24px;width:min(86vw,360px);transform:rotate(-2deg);box-shadow:0 14px 0 #ff7a1a}
-h1{font:400 clamp(38px,11vw,50px)/1.05 "Abril Fatface",Georgia,serif;margin:0;padding-bottom:12px;border-bottom:3px double #182a52}
-#une p{margin:14px 0 0;font-weight:700}
-#barre{width:min(80vw,320px);height:12px;border-radius:6px;background:#2f4678;overflow:hidden;margin-top:22px}
-#barre i{display:block;height:100%;width:0;background:#ff7a1a;border-radius:6px;transition:width .2s}
-#etat{max-width:36ch;margin:0;color:#d5dbe8}
+*{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:#0f1d45;color:#fff;font:700 15px/1.4 Nunito,system-ui,sans-serif;touch-action:none}
+canvas{display:block;outline:none;width:100%;height:100%;touch-action:none}
+#accueil{position:fixed;inset:0;overflow:hidden;background:#16296b url(fond.jpg) center/cover;transition:opacity .45s}
+#accueil.fini{opacity:0;pointer-events:none}
+#accueil.parti{display:none}
+#accueil::before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 50% 24%,rgba(255,190,92,.30),transparent 48%),linear-gradient(rgba(12,24,66,.30),transparent 30%,transparent 62%,rgba(10,18,50,.55))}
+#heros{position:absolute;left:50%;bottom:92px;height:min(60vh,122vw);transform:translateX(-48.5%);max-width:none;-webkit-mask:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);mask:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);animation:monte .7s cubic-bezier(.2,.9,.3,1.15) both}
+#logo{position:absolute;left:50%;top:calc(env(safe-area-inset-top) + 2.2vh);width:min(86vw,43vh);transform:translateX(-50%);filter:drop-shadow(0 10px 14px rgba(6,12,40,.45));animation:tombe .6s cubic-bezier(.2,.9,.3,1.2) both}
+#pied{position:absolute;inset:auto 0 0;padding:56px 22px calc(env(safe-area-inset-bottom) + 18px);display:grid;justify-items:center;gap:9px;text-align:center;background:linear-gradient(transparent,#0d1a45 52px)}
+#barre{width:min(82vw,340px);height:18px;padding:3px;border-radius:9px;background:#0a1438;border:2px solid #3b62d8}
+#barre i{display:block;height:100%;width:3%;min-width:12px;background:linear-gradient(#ffc04d,#ff8f1f);border-radius:5px;transition:width .25s}
+#etat{margin:0;font-weight:800;font-size:14px;color:#cfe0ff;font-variant-numeric:tabular-nums}
+#astuce{margin:0;max-width:34ch;min-height:2.8em;font-size:15px;text-wrap:balance;text-shadow:0 2px 6px rgba(5,10,30,.7);transition:opacity .3s}
+#version{position:absolute;right:14px;top:calc(env(safe-area-inset-top) + 10px);font-weight:900;font-size:13px;opacity:.85}
+#pause{position:fixed;inset:0;display:none;place-content:center;justify-items:center;gap:16px;padding:28px;text-align:center;background:rgba(10,18,50,.92);font-size:17px}
+#pause.la{display:grid}
+#pause button{font:900 18px Nunito,system-ui,sans-serif;color:#5a2600;background:#ffa31a;border:0;border-bottom:5px solid #e8641c;border-radius:7px;padding:13px 26px;min-height:50px;cursor:pointer}
+#pause button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+@keyframes monte{from{transform:translateX(-48.5%) translateY(9%);opacity:0}}
+@keyframes tombe{from{transform:translateX(-50%) translateY(-12%) scale(.9);opacity:0}}
+@media (prefers-reduced-motion:reduce){#heros,#logo{animation:none}}
 </style>
 </head>
 <body>
 <canvas id="canvas" tabindex="0">Ton navigateur ne peut pas afficher le jeu.</canvas>
 <div id="accueil">
-  <div id="une"><h1>Empire Presse</h1><p>À la une : ta chaîne ouvre ses portes</p></div>
-  <div id="barre"><i id="avance"></i></div>
-  <p id="etat" role="status">Chargement du jeu…</p>
+  <img id="heros" src="heros.webp" alt="Une journaliste montre le journal, un caméraman filme">
+  <img id="logo" src="logo.webp" alt="Empire Presse">
+  <div id="version">4.0</div>
+  <div id="pied">
+    <p id="astuce"></p>
+    <div id="barre"><i id="avance"></i></div>
+    <p id="etat" role="status">Chargement du jeu…</p>
+  </div>
 </div>
+<div id="pause" role="alertdialog" aria-labelledby="motif">
+  <p id="motif">Le téléphone a mis le jeu en pause. Ta partie est gardée.</p>
+  <button id="reprendre" type="button">Reprendre</button>
+</div>
+<script>
+// Un téléphone récent a trois pixels par point : deux suffisent, et le jeu va presque deux fois plus vite.
+{
+  const vrai = window.devicePixelRatio || 1;
+  if (vrai > 2) try { Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: () => 2 }); } catch (e) { /* on garde le réglage du téléphone */ }
+}
+for (const n of ['gesturestart', 'gesturechange', 'contextmenu', 'dblclick']) document.addEventListener(n, e => e.preventDefault(), { passive: false });
+
+/* Le pont entre la page et le jeu (scripts/nuage.gd) : la partie, la musique, l'écran d'ouverture.
+   La partie est gardée sur le téléphone à chaque enregistrement, et en ligne au plus toutes les 30 secondes et quand on quitte. */
+window.EP = (() => {
+  const CLE = 'empire-presse', RIEN = { s: 0, t: '' };
+  let local = RIEN, nuage = RIEN, lu = false, vu = false, doc = null, attente = null, enCours = false, dernier = 0, etat = 'attente', perdu = false;
+  try { local = JSON.parse(localStorage.getItem(CLE)) || RIEN; } catch (e) { /* stockage fermé : il reste la copie en ligne */ }
+
+  const fini = (e, d) => { if (lu) return; etat = e; doc = d; lu = true; };
+  (async () => {
+    if (!window.claude || !claude.use) return fini('non', null);
+    try {
+      const [db, user] = await Promise.all([claude.use('db'), claude.use('user')]);
+      const id = db && user && await user.id();
+      if (!id) return fini('non', null);
+      const d = db.doc('data/users/' + id + '/partie');
+      const arret = d.onSnapshot(q => {
+        if (q.metadata.fromCache || lu) return;          // pas encore la vraie réponse
+        const p = q.exists ? q.data() : null;
+        if (p && typeof p.texte === 'string' && p.sauve > 0) nuage = { s: p.sauve, t: p.texte };
+        else vu = true;                                   // rien en ligne : rien à écraser
+        fini('oui', d);
+        setTimeout(() => arret(), 0);
+      }, () => fini('non', null));
+    } catch (e) { fini('non', null); }
+  })();
+
+  const envoyer = async () => {
+    if (!doc || !vu || !attente || enCours || perdu) return;
+    const p = attente; attente = null; enCours = true; dernier = Date.now();
+    try { await doc.set({ sauve: p.s, texte: p.t }); etat = 'oui'; }
+    catch (e) {
+      const code = e && e.code;
+      if (['revoked', 'not_granted', 'capability_disabled', 'capability_removed', 'invalid_argument', 'quota_exceeded'].includes(code)) { perdu = true; etat = 'non'; }
+      else { attente = attente || p; etat = 'attente'; }
+    }
+    enCours = false;
+  };
+  setInterval(() => { if (attente && Date.now() - dernier > 30000) envoyer(); }, 5000);
+  for (const n of ['visibilitychange', 'pagehide']) window.addEventListener(n, () => { if (n === 'pagehide' || document.hidden) envoyer(); }, true);
+
+  // La musique : chargée une fois le jeu ouvert, lancée au premier toucher (les téléphones l'exigent)
+  let air = null, veut = false, ouvert = false;
+  const jouer = () => { if (!air) return; if (veut && !document.hidden) { if (air.paused) air.play().catch(() => {}); } else air.pause(); };
+  const charger = async () => {
+    if (air || !veut || !ouvert) return;
+    air = new Audio(); air.loop = true; air.volume = .8;
+    try { const r = await fetch('musique.mp3'); if (!r.ok) throw r.status; air.src = URL.createObjectURL(new Blob([await r.arrayBuffer()], { type: 'audio/mpeg' })); jouer(); }
+    catch (e) { console.warn('musique', e); }
+  };
+  for (const n of ['touchend', 'pointerup', 'click', 'keydown']) window.addEventListener(n, jouer, true);
+  document.addEventListener('visibilitychange', jouer);
+
+  return {
+    pret: () => lu ? 'oui' : 'non',
+    lire: () => { if (lu) vu = true; return (nuage.s > local.s ? nuage : local).t; },
+    tardif: le => { if (lu) vu = true; return nuage.s > le ? nuage.t : ''; },
+    ecrire: (t, s) => {
+      local = { s, t }; attente = local;
+      try { localStorage.setItem(CLE, JSON.stringify(local)); } catch (e) { /* stockage fermé */ }
+    },
+    etat: () => perdu ? 'non' : etat,
+    affiche: () => {
+      const a = document.getElementById('accueil'); a.classList.add('fini'); setTimeout(() => a.classList.add('parti'), 500);
+      ouvert = true; charger();
+    },
+    musique: oui => { veut = !!oui; charger(); jouer(); },
+  };
+})();
+</script>
 <script src="index.js"></script>
 <script>
 {
-  const etat = document.getElementById('etat'), avance = document.getElementById('avance');
+  const etat = document.getElementById('etat'), avance = document.getElementById('avance'), astuce = document.getElementById('astuce'), toile = document.getElementById('canvas');
   const TAILLE_MOTEUR = __MOTEUR__, TAILLE_JEU = __JEU__;   // en octets
   const mo = n => (n / 1048576).toFixed(1).replace('.', ',');
-  const erreur = m => { etat.textContent = m; avance.style.background = '#d7263d'; };
+  const erreur = m => { etat.textContent = m; avance.style.background = '#e0332f'; };
+
+  const ASTUCES = ['Envoie tes reporters chaque jour : un bon journal commence dans la rue.', 'La nuit, les imprimeurs travaillent. Au matin, les camions vendent ton journal en ville.',
+    'Un tapis, un tableau, une télévision : le décor rend ton équipe plus heureuse.', 'Accepte les marchés des clients : tes reporters font la mission, tu es payé à leur retour.',
+    'Le quiz attire les familles en fin de journée.', 'Écarte deux doigts pour voir ton équipe de tout près.', 'Un camion de niveau 4 emporte 200 paquets de journaux.'];
+  let n = Math.floor(Math.random() * ASTUCES.length); astuce.textContent = ASTUCES[n];
+  const ronde = setInterval(() => {
+    if (document.getElementById('accueil').classList.contains('fini')) return clearInterval(ronde);
+    astuce.style.opacity = 0; setTimeout(() => { n = (n + 1) % ASTUCES.length; astuce.textContent = ASTUCES[n]; astuce.style.opacity = 1; }, 300);
+  }, 5000);
+
+  // Le téléphone a repris la mémoire de l'image : on propose de rouvrir la partie, qui est déjà gardée
+  toile.addEventListener('webglcontextlost', () => document.getElementById('pause').classList.add('la'));
+  document.getElementById('reprendre').addEventListener('click', () => location.reload());
 
   // Le moteur et le jeu sont rangés en texte (base64) : on les remet en octets au fil du téléchargement.
   const enOctets = () => {
@@ -62,7 +173,7 @@ h1{font:400 clamp(38px,11vw,50px)/1.05 "Abril Fatface",Georgia,serif;margin:0;pa
     let recu = 0;
     const compteur = new TransformStream({ transform(bloc, c) {
       recu += bloc.byteLength;
-      avance.style.width = Math.min(100, recu / TAILLE_MOTEUR * 100) + '%';
+      avance.style.width = Math.max(3, Math.min(100, recu / TAILLE_MOTEUR * 100)) + '%';
       etat.textContent = recu < TAILLE_MOTEUR * .995 ? `Téléchargement : ${mo(recu)} Mo sur ${mo(TAILLE_MOTEUR)} Mo` : 'Ouverture des bureaux…';
       c.enqueue(bloc);
     } });
@@ -73,9 +184,9 @@ h1{font:400 clamp(38px,11vw,50px)/1.05 "Abril Fatface",Georgia,serif;margin:0;pa
   if (typeof DecompressionStream === 'undefined') erreur('Ton navigateur est trop ancien. Mets-le à jour, puis rouvre la page.');
   else if (manque.length) erreur('Le jeu ne peut pas démarrer dans ce navigateur : ' + manque.join(', '));
   else new Engine({
-    args: [], canvas: document.getElementById('canvas'), canvasResizePolicy: 2, executable: 'index', focusCanvas: true,
+    args: [], canvas: toile, canvasResizePolicy: 2, executable: 'index', focusCanvas: true,
     fileSizes: { 'index.pck': TAILLE_JEU, 'index.wasm': 0 }, gdextensionLibs: [], ensureCrossOriginIsolationHeaders: false,
-  }).startGame({}).then(() => document.getElementById('accueil').classList.add('fini'),
+  }).startGame({}).then(() => { etat.textContent = 'Ta partie arrive…'; setTimeout(() => EP.affiche(), 20000); },      // le jeu enlève lui-même cet écran (EP.affiche)
     e => { console.error(e); erreur('Le jeu n\'a pas pu démarrer. Recharge la page. (' + (e && e.message || e) + ')'); });
 }
 </script>

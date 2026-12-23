@@ -82,29 +82,6 @@ def immeuble(v, L=12.0, P=11.0, cotes=()):
 def clairci(c): return ton(c, .2)
 
 
-def tour(o):
-    """La grande tour de fer, au loin."""
-    c = "8d7560"; f = ton(c, -.18)
-    def w(y): return 7.2 * math.exp(-y / 10.5) + .30 + 1.1 * max(0, 1 - y / 44)
-    ys = [0, 2.2, 4.6, 7.2, 9.4, 11.6, 13.8, 16.2, 19, 22, 25.5, 29, 32.5, 36, 39.5, 42.5]
-    for a, b in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
-        for k in (0, 1):
-            e = lambda y: max(0, 1.9 - y * .13) * k
-            for d in ((1, 0), (0, 1)) if k else ((0, 0),):
-                P = [((w(y) - e(y) * d[0]) * a, y, (w(y) - e(y) * d[1]) * b) for y in ys if k == 0 or y < 13]; o.tige(P, .17 if k == 0 else .12, c, 4)
-    for y0, y1 in zip(ys, ys[1:]):                        # croisillons
-        for ry in (0, 90, 180, 270):
-            with o.en(0, 0, 0, ry):
-                if y0 >= 13: o.tige([(-w(y0), y0, w(y0)), (w(y1), y1, w(y1))], .06, f, 3).tige([(w(y0), y0, w(y0)), (-w(y1), y1, w(y1))], .06, f, 3)
-                else:
-                    for s in (-1, 1): e0, e1 = max(.3, 1.9 - y0 * .13), max(.3, 1.9 - y1 * .13); o.tige([(s * w(y0), y0, w(y0)), (s * (w(y1) - e1), y1, w(y1))], .06, f, 3).tige([(s * (w(y0) - e0), y0, w(y0)), (s * w(y1), y1, w(y1))], .06, f, 3)
-    for y, h, d in ((8.0, .9, .7), (15.6, .7, .5), (41.5, .9, .55)): o.b(0, y, 0, 2 * w(y) + d, h, 2 * w(y) + d, c, .02).b(0, y + h, 0, 2 * w(y) + d + .3, .16, 2 * w(y) + d + .3, f, .01)
-    for ry in (0, 90, 180, 270):
-        with o.en(0, 0, 0, ry): o.tige([(math.cos(t) * 5.0, 1.8 + math.sin(t) * 5.6, w(4) + .1) for t in [math.pi * i / 14 for i in range(15)]], .16, c, 4)
-    o.c(0, 42.5, 0, .55, 1.4, c, .35, 10).c(0, 43.9, 0, .10, 4.2, f, .03, 6)
-    for a, b in ((1, 1), (1, -1), (-1, 1), (-1, -1)): o.b(a * 6.9, -.02, b * 6.9, 2.9, .7, 2.9, "cbbd9f", .04)
-
-
 def platane(o):
     o.c(0, 0, 0, .17, 2.9, "b9ab8c", .12, 9); al = random.Random(4)
     for i in range(7): a = i * 2.4; o.s_(math.cos(a) * .13, .5 + i * .33, math.sin(a) * .13, .07, .13, .07, "94845f", 6, 4)
@@ -203,7 +180,7 @@ def dejeuner(o):
     o.c(-.20, 0, .20, .035, .13, "ffab2e", .042, 10).c(-.05, 0, -.25, .05, .10, "c9482f", n=10).c(-.05, .10, -.25, .052, .02, BLANC, n=10)
 
 
-VILLE = {"platane": platane, "reverbere": reverbere, "colonne": colonne, "metro": metro, "terrasse": terrasse, "bouquiniste": bouquiniste, "bus": bus, "bateau": bateau, "pont": pont, "tour": tour, "dejeuner": dejeuner}
+VILLE = {"platane": platane, "reverbere": reverbere, "colonne": colonne, "metro": metro, "terrasse": terrasse, "bouquiniste": bouquiniste, "bus": bus, "bateau": bateau, "pont": pont, "dejeuner": dejeuner}
 for _i, _q in enumerate(((0, 12.0, 11.0, (90,)), (1, 12.0, 11.0, (-90,)), (2, 12.0, 11.0), (1, 12.0, 11.0), (3, 12.0, 11.0))):
     VILLE["immeuble%d" % _i], VILLE["vitres%d" % _i] = immeuble(*_q)
 

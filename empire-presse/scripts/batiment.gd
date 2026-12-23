@@ -4,10 +4,15 @@ extends Node3D
 
 const L := 65                   # largeur et profondeur de l'immeuble, en mètres
 const P := 45
-const HAUT := 1.5               # hauteur des murs
-const MURS := {"accueil": "f1e2c4", "redaction": "f3ead8", "studio": "3f5688", "emissions": "4c3a80", "regie": "46506a", "technique": "cdd6e2", "montage": "566c99", "reunion": "e9d6bd", "pause": "f6d9b4", "archives": "e6e0cf", "stockage": "d6d3c9", "imprimerie": "dcd8cc", "couloir": "f4ecdb", "": "efe0c2"}
-# Portes en plus de celle de chaque salle : [x, z, sens du mur, largeur, genre]
-const PORTES := [[14.5, 45.0, "z", 2.9, "vitree"], [43.5, 31.0, "z", 1.5, "bois"]]
+const HAUT := 2.1               # hauteur des murs
+const PORTE := 1.74             # hauteur des portes
+# Couleur des murs de chaque salle ("couloir" : beige, bande grise et liseré orange, comme dehors)
+const MURS := {"accueil": "f6e6c8", "redaction": "f4e4c9", "studio": "a59cbb", "emissions": "9d92b8", "quiz": "93a3bd", "regie": "6d7894", "technique": "c3cbd8", "montage": "8d9cc0", "reunion": "d3b295", "pause": "fbecd6", "archives": "e6cfad", "stockage": "d9d3c4", "imprimerie": "e2dcc9", "couloir": "f5e3c0", "": "e9d2bb"}
+const PANNEAUX := ["studio", "emissions", "quiz", "regie"]      # murs faits de grands panneaux
+const BANDE := {"couloir": "a5b2c4", "": "c9a08a"}
+const LISERE := Color("d9622f")
+# Portes en plus de celle de chaque salle : [x, z, sens du mur, largeur, genre]. La dernière donne sur le quai des camions.
+const PORTES := [[14.5, 45.0, "z", 2.9, "vitree"], [43.5, 31.0, "z", 1.5, "bois"], [33.0, 38.9, "x", 1.9, "bois"]]
 
 var obstacles: Array[Rect2] = []     # murs
 var portes := []                     # {n: [battants], p: position, sens, ouvert}
@@ -24,7 +29,7 @@ static func salle_en(x: float, z: float) -> String:
 
 
 static func dedans(x: float, z: float) -> bool:
-	return x >= 0 and z >= 0 and ((x < 47 and z < 31) or (x < L and z < 14) or (x < 33 and z < P + 0.15))
+	return x >= 0 and z >= 0 and ((x < L and z < 31) or (x < 33 and z < P + 0.15))
 
 
 func construire() -> void:
@@ -49,7 +54,7 @@ func _sols() -> void:
 	for cle in Donnees.SALLES:
 		if cle != "parking":
 			_sol(cle, Donnees.SALLES[cle].zone, Donnees.SALLES[cle].sol)
-	for z in [Rect2(0, 9, 33, 3), Rect2(30, 12, 3, 12), Rect2(0, 24, 33, 3), Rect2(13, 27, 3, 18), Rect2(33, 11, 14, 3)]:
+	for z in [Rect2(0, 9, 33, 3), Rect2(30, 12, 3, 12), Rect2(0, 24, 33, 3), Rect2(13, 27, 3, 18), Rect2(33, 11, 32, 3)]:
 		_sol("couloir", z, "couloir")
 
 
@@ -107,25 +112,106 @@ func _mur(m: Maquette, ombre: Maquette, sens: String, a: float, b0: float, b1: f
 	for q in morceaux:
 		var g: float = q[0] - (0.1 if q[0] == b0 else 0.0)
 		var d: float = q[1] + (0.1 if q[1] == b1 else 0.0)
-		var milieu := Vector3(a, HAUT / 2.0, (g + d) / 2.0) if sens == "x" else Vector3((g + d) / 2.0, HAUT / 2.0, a)
-		m.boite(milieu, Vector3(0.2, HAUT, d - g) if sens == "x" else Vector3(d - g, HAUT, 0.2), Color("fffaf0"), 0.0, 1.0)
+		_pan(m, sens, a, g, d, 0.0, cotes)
 		obstacles.append(Rect2(a - 0.1, g, 0.2, d - g) if sens == "x" else Rect2(g, a - 0.1, d - g, 0.2))
 		for k in 2:
-			var s := -1.0 if k == 0 else 1.0
-			var col := Color(MURS[cotes[k]])
-			var y1 := HAUT - 0.06
-			var u := func(b: float, y: float, e: float) -> Vector3: return Vector3(a + s * e, y, b) if sens == "x" else Vector3(b, y, a + s * e)
-			m.panneau([u.call(g, 0.0, 0.105), u.call(d, 0.0, 0.105), u.call(d, y1, 0.105), u.call(g, y1, 0.105)], col.darkened(0.14), col, u.call(0, 0, 1.0) - u.call(0, 0, 0.0))
-			var plinthe := Color("2b3a5a") if cotes[k] != "" else Color("d98b3f")
-			m.panneau([u.call(g, 0.0, 0.112), u.call(d, 0.0, 0.112), u.call(d, 0.14 if cotes[k] != "" else 0.34, 0.112), u.call(g, 0.14 if cotes[k] != "" else 0.34, 0.112)], plinthe, plinthe, u.call(0, 0, 1.0) - u.call(0, 0, 0.0))
-			if cotes[k] == "":     # dehors : des fenêtres
-				var b: float = g + 0.9
-				while b + 1.5 < d - 0.5:
-					m.panneau([u.call(b, 0.62, 0.112), u.call(b + 1.5, 0.62, 0.112), u.call(b + 1.5, 1.24, 0.112), u.call(b, 1.24, 0.112)], Color("5e93bd"), Color("9cc9e8"), u.call(0, 0, 1.0) - u.call(0, 0, 0.0))
-					b += 2.3
-			else:                  # dedans : une ombre douce au pied du mur
-				var noir := Color(0.06, 0.05, 0.14, 0.30)
-				ombre.degrade([u.call(g, 0.012, 0.1), u.call(d, 0.012, 0.1), u.call(d, 0.012, 0.75), u.call(g, 0.012, 0.75)], noir, Color(noir, 0.0))
+			if cotes[k] != "":     # dedans : une ombre douce au pied du mur
+				var s := -1.0 if k == 0 else 1.0
+				var u := func(b: float, y: float, e: float) -> Vector3: return Vector3(a + s * e, y, b) if sens == "x" else Vector3(b, y, a + s * e)
+				var noir := Color(0.06, 0.05, 0.14, 0.32)
+				ombre.degrade([u.call(g, 0.02, 0.1), u.call(d, 0.02, 0.1), u.call(d, 0.02, 0.85), u.call(g, 0.02, 0.85)], noir, Color(noir, 0.0))
+	for t in trous:                # au-dessus des portes, le mur continue
+		var c: float = t[1] if sens == "x" else t[0]
+		if t[2] == sens and absf((t[0] if sens == "x" else t[1]) - a) < 0.1 and c > b0 and c < b1 and t[3] < 3.0:
+			_pan(m, sens, a, c - t[3] / 2.0, c + t[3] / 2.0, PORTE + 0.02, cotes)
+
+
+## Un pan de mur, de "g" à "d", avec ses deux côtés peints et son dessus blanc.
+func _pan(m: Maquette, sens: String, a: float, g: float, d: float, y0: float, cotes: Array) -> void:
+	var c := (g + d) / 2.0
+	var h := HAUT - y0
+	var boite := func(y: float, ep: float, haut: float, col: Color) -> void:
+		m.boite(Vector3(a, y, c) if sens == "x" else Vector3(c, y, a), Vector3(ep, haut, d - g) if sens == "x" else Vector3(d - g, haut, ep), col, 0.0, 1.0)
+	boite.call(y0 + h / 2.0, 0.2, h, Color("fffaf0"))
+	boite.call(HAUT - 0.03, 0.30, 0.09, Color("fffdf8"))
+	for k in 2:
+		var s := -1.0 if k == 0 else 1.0
+		var n := Vector3(s, 0, 0) if sens == "x" else Vector3(0, 0, s)
+		var u := func(b: float, y: float, e: float) -> Vector3: return Vector3(a + s * e, y, b) if sens == "x" else Vector3(b, y, a + s * e)
+		var plat := func(b0: float, b1: float, ya: float, yb: float, e: float, bas: Color, haut: Color) -> void:
+			m.panneau([u.call(b0, ya, e), u.call(b1, ya, e), u.call(b1, yb, e), u.call(b0, yb, e)], bas, haut, n)
+		var lieu: String = cotes[k]
+		var col := Color(MURS[lieu])
+		plat.call(g, d, y0, HAUT - 0.07, 0.105, col.darkened(0.13), col.lightened(0.05))
+		if lieu in PANNEAUX:
+			var joint := col.darkened(0.22)
+			for y in [0.70, 1.40]:
+				if y > y0:
+					plat.call(g, d, y - 0.014, y + 0.014, 0.110, joint, joint)
+			for r in 3:
+				var b: float = ceilf((g + 0.1 - r * 0.8) / 1.6) * 1.6 + r * 0.8
+				while b < d - 0.08 and r * 0.7 >= y0 - 0.01:
+					plat.call(b - 0.014, b + 0.014, r * 0.7, minf(r * 0.7 + 0.7, HAUT - 0.07), 0.110, joint, joint)
+					b += 1.6
+		if y0 > 0.0:
+			continue
+		if BANDE.has(lieu):        # couloirs et façades : une bande de couleur, soulignée d'orange
+			var bande := Color(BANDE[lieu])
+			plat.call(g, d, 0.0, 0.66, 0.112, bande.darkened(0.12), bande)
+			plat.call(g, d, 0.0, 0.10, 0.118, LISERE, LISERE)
+			if s > 0.0:
+				_mur_habille(m, lieu, u, plat, g, d)
+		else:
+			var plinthe := Color("5b5470") if lieu in PANNEAUX else col.darkened(0.42)
+			plat.call(g, d, 0.0, 0.13, 0.112, plinthe, plinthe)
+			if s > 0.0 and d - g > 2.4:
+				_grille(plat, g + 0.62, 1.68)
+
+
+## Une grille d'aération.
+func _grille(plat: Callable, b: float, y: float) -> void:
+	plat.call(b - 0.34, b + 0.34, y - 0.13, y + 0.13, 0.116, Color("8f98a6"), Color("c3cad4"))
+	for i in 4:
+		plat.call(b - 0.29, b + 0.29, y - 0.095 + i * 0.052, y - 0.07 + i * 0.052, 0.120, Color("4c5564"), Color("4c5564"))
+
+
+## Ce qu'on voit sur les murs des couloirs et des façades : unes, extincteurs, sorties, fenêtres.
+func _mur_habille(m: Maquette, lieu: String, u: Callable, plat: Callable, g: float, d: float) -> void:
+	var b: float = g + 0.95
+	if lieu == "":
+		while b + 1.5 < d - 0.4:
+			plat.call(b - 0.07, b + 1.57, 0.86, 1.70, 0.116, Color("8b98a7"), Color("a9b4c2"))
+			plat.call(b, b + 1.5, 0.93, 1.63, 0.120, Color("2f5a60"), Color("5f9298"))
+			plat.call(b + 0.12, b + 0.5, 0.93, 1.63, 0.123, Color("3f6d73"), Color("7fb0b5"))
+			b += 2.6
+		return
+	var i := int(g * 7.0) % 5
+	while b + 0.4 < d - 0.2:
+		match i % 5:
+			0, 2, 3:               # les plus belles unes, encadrées
+				var c := Color(["d7263d", "ff7a1a", "2563c9", "0f8a5f"][int(b * 3.0) % 4])
+				plat.call(b - 0.42, b + 0.42, 0.78, 1.80, 0.125, Color("26324a"), Color("2f3d5a"))
+				plat.call(b - 0.36, b + 0.36, 0.84, 1.74, 0.128, Color("e9e4d5"), Color("fbf8ee"))
+				plat.call(b - 0.30, b + 0.30, 1.54, 1.68, 0.131, c, c)
+				plat.call(b - 0.30, b + 0.08, 1.12, 1.48, 0.131, Color("35506f"), Color("7fa8c9"))
+				plat.call(b + 0.12, b + 0.30, 1.12, 1.48, 0.131, Color("b9bec9"), Color("c9cdd6"))
+				for k in 2:
+					plat.call(b - 0.30, b + 0.30 - 0.14 * k, 1.00 - k * 0.09, 1.05 - k * 0.09, 0.131, Color("a9afbb"), Color("a9afbb"))
+			1:                     # extincteur et son panneau
+				plat.call(b - 0.13, b + 0.13, 1.42, 1.70, 0.122, Color("d7263d"), Color("e4384c"))
+				plat.call(b - 0.04, b + 0.05, 1.47, 1.65, 0.126, Color.WHITE, Color.WHITE)
+				var p: Vector3 = u.call(b, 0.55, 0.22)
+				m.cylindre(p, 0.085, 0.085, 0.42, Color("d7263d"), 10)
+				m.cylindre(p + Vector3(0, 0.42, 0), 0.085, 0.03, 0.07, Color("b81f33"), 10)
+				m.cylindre(p + Vector3(0, 0.49, 0), 0.03, 0.03, 0.06, Color("26324a"), 8)
+				m.cylindre(p + Vector3(0, 0.14, 0), 0.088, 0.088, 0.12, Color("f3f0e6"), 10)
+			4:                     # aération et panneau de sortie
+				_grille(plat, b, 1.62)
+				plat.call(b - 0.24, b + 0.24, 1.14, 1.36, 0.124, Color("0f8a5f"), Color("18a673"))
+				plat.call(b - 0.17, b + 0.04, 1.225, 1.275, 0.127, Color.WHITE, Color.WHITE)
+				plat.call(b + 0.05, b + 0.16, 1.185, 1.315, 0.127, Color.WHITE, Color.WHITE)
+		i += 1
+		b += 2.3
 
 
 func _portes() -> void:
@@ -153,48 +239,24 @@ func _portes() -> void:
 			n.add_child(b)
 			var large := w / 2.0 if deux else w
 			var o := Objets.poser("fixe_porte_vitree" if p[4] == "vitree" else "fixe_porte", b, mat, Vector3(-k * large / 2.0, 0, 0))
-			o.scale = Vector3((large - 0.05) / (1.45 if p[4] == "vitree" else 1.0) * (1.0 if k < 0 else -1.0), 0.955, 1.0) if k < 0 else Vector3((large - 0.05) / (1.45 if p[4] == "vitree" else 1.0), 0.955, 1.0)
+			o.scale = Vector3((large - 0.05) / (1.45 if p[4] == "vitree" else 1.0) * (1.0 if k < 0 else -1.0), PORTE / 1.525, 1.0) if k < 0 else Vector3((large - 0.05) / (1.45 if p[4] == "vitree" else 1.0), PORTE / 1.525, 1.0)
 			battants.append([b, float(k)])
 		portes.append({"b": battants, "p": Vector3(p[0], 0, p[1]), "ouvert": 0.0, "salle": p[5]})
 		# Encadrement
+		var cadre := Color("4d5f73")
 		for k in [-1, 1]:
-			m.boite(Vector3(p[0], HAUT / 2.0, p[1] + k * (w / 2.0 + 0.04)) if p[2] == "x" else Vector3(p[0] + k * (w / 2.0 + 0.04), HAUT / 2.0, p[1]), Vector3(0.26, HAUT + 0.04, 0.1) if p[2] == "x" else Vector3(0.1, HAUT + 0.04, 0.26), Color("2b3a5a"), 0.0, 1.0)
+			var e: float = k * (w / 2.0 + 0.04)
+			m.boite(Vector3(p[0], PORTE / 2.0 + 0.03, p[1] + e) if p[2] == "x" else Vector3(p[0] + e, PORTE / 2.0 + 0.03, p[1]), Vector3(0.26, PORTE + 0.06, 0.1) if p[2] == "x" else Vector3(0.1, PORTE + 0.06, 0.26), cadre, 0.0, 1.0)
+		m.boite(Vector3(p[0], PORTE + 0.05, p[1]), Vector3(0.26, 0.09, w + 0.18) if p[2] == "x" else Vector3(w + 0.18, 0.09, 0.26), cadre, 0.0, 1.0)
 	m.poser(self, mat)
 
 
-## Tapis, cadres, horloges : ce qui rend les pièces vivantes (rien à acheter, rien à contourner).
+## Ce qui ne s'achète pas : les horloges de la rédaction et le nom de la chaîne dans les studios.
 func _decor() -> void:
 	var m := Maquette.new()
-	for t in [["accueil", 9.3, 4.5, 5.4, 4.0, "c9d7ee", "8ea6d0"], ["redaction", 3.7, 3.9, 4.0, 4.2, "8fa3c8", "6f86b3"], ["redaction", 9.0, 3.9, 4.0, 4.2, "8fa3c8", "6f86b3"], ["redaction", 3.7, 9.1, 4.0, 4.2, "8fa3c8", "6f86b3"], ["redaction", 9.0, 9.1, 4.0, 4.2, "8fa3c8", "6f86b3"],
-			["redaction", 9.6, 14.6, 5.0, 3.4, "b5583a", "8d3f28"], ["pause", 9.45, 1.6, 4.2, 2.6, "2f8f86", "23706a"], ["reunion", 6.6, 3.8, 8.2, 4.6, "3a5488", "2a3f6b"], ["archives", 3.7, 4.5, 6.0, 3.0, "d98b5f", "b86a40"], ["studio", 16.4, 1.7, 5.2, 3.0, "4a5f92", "ff7a1a"]]:
-		var z: Rect2 = Donnees.SALLES[t[0]].zone
-		m.boite(Vector3(z.position.x + t[1], 0.006, z.position.y + t[2]), Vector3(t[3], 0.008, t[4]), Color(t[6]), 0.0, 1.0)
-		m.boite(Vector3(z.position.x + t[1], 0.012, z.position.y + t[2]), Vector3(t[3] - 0.3, 0.008, t[4] - 0.3), Color(t[5]), 0.0, 1.0)
-	# Cadres sur les murs de gauche : [salle, distance depuis le fond, largeur, couleurs]
-	var c := [["accueil", 1.6, 1.5, "ff7a1a", "ffd9b8"], ["accueil", 3.6, 1.1, "2563c9", "cfe0ff"], ["accueil", 5.4, 1.5, "0f8a5f", "c8efd9"], ["pause", 2.0, 1.2, "d7352f", "ffd6c9"], ["pause", 4.0, 1.2, "e9a800", "fff0c2"], ["montage", 2.2, 1.6, "7b4fa3", "e6d8f5"], ["montage", 5.4, 1.2, "d7263d", "ffd3d9"],
-		["reunion", 2.4, 2.0, "16809c", "d3eef5"], ["reunion", 5.2, 1.3, "e0641c", "ffe0cc"], ["archives", 1.5, 1.2, "8a5a34", "f0dcc6"], ["imprimerie", 1.8, 1.4, "26324a", "f4f2ea"], ["imprimerie", 3.8, 1.4, "26324a", "f4f2ea"], ["technique", 3.0, 1.6, "2f6f9c", "d5e7f4"], ["regie", 3.0, 1.8, "ff7a1a", "2a3350"]]
-	for q in c:
-		var z: Rect2 = Donnees.SALLES[q[0]].zone
-		var o := Vector3(z.position.x + 0.13, 0.92, z.position.y + q[1])
-		m.boite(o, Vector3(0.05, 0.86, q[2]), Color(q[3]), 0.0, 1.0)
-		m.boite(o + Vector3(0.02, 0, 0), Vector3(0.05, 0.72, q[2] - 0.14), Color(q[4]), 0.0, 1.0)
-		m.boite(o + Vector3(0.035, 0.14, 0), Vector3(0.04, 0.26, q[2] - 0.5), Color(q[3]).lerp(Color(q[4]), 0.25), 0.0, 1.0)
-		for k in 2:
-			m.boite(o + Vector3(0.035, -0.10 - k * 0.12, -0.08 * k), Vector3(0.04, 0.05, q[2] - 0.5 - 0.16 * k), Color(q[3]).lerp(Color(q[4]), 0.5), 0.0, 1.0)
-	# Couloir du haut : les plus belles unes
-	for q in [[2.6, 9.0], [5.4, 9.0], [8.2, 9.0], [11.0, 9.0], [18.6, 9.0], [21.4, 9.0], [24.2, 9.0], [35.6, 11.0], [38.6, 11.0], [41.6, 11.0], [44.6, 11.0]]:
-		var x: float = q[0]
-		var z: float = q[1]
-		m.boite(Vector3(x, 0.92, z + 0.13), Vector3(0.95, 0.9, 0.05), Color("2b3a5a"), 0.0, 1.0)
-		m.boite(Vector3(x, 0.92, z + 0.15), Vector3(0.83, 0.78, 0.05), Color("f6f3ea"), 0.0, 1.0)
-		m.boite(Vector3(x, 1.18, z + 0.17), Vector3(0.65, 0.14, 0.04), Color("d7263d"), 0.0, 1.0)
-		m.boite(Vector3(x - 0.15, 0.92, z + 0.17), Vector3(0.35, 0.28, 0.04), Color("5e93bd"), 0.0, 1.0)
-		m.boite(Vector3(x + 0.2, 0.92, z + 0.17), Vector3(0.22, 0.28, 0.04), Color("b9bec9"), 0.0, 1.0)
-		m.boite(Vector3(x, 0.66, z + 0.17), Vector3(0.65, 0.1, 0.04), Color("b9bec9"), 0.0, 1.0)
-	# Rédaction : trois horloges, l'heure de trois villes
 	var couche := Basis(Vector3.FORWARD, PI / 2)
-	for i in 3:
-		var o := Vector3(33.1, 0.95, 16.2 + i * 1.5)
+	for i in 3:                    # l'heure de trois villes
+		var o := Vector3(33.1, 1.30, 20.5 + i * 1.4)
 		m.cylindre(o, 0.42, 0.42, 0.07, Color("1f3a6d"), 22, couche)
 		m.cylindre(o + Vector3(0.02, 0, 0), 0.35, 0.35, 0.07, Color("fbfaf6"), 22, couche)
 		for a in [[0.24, 0.05, i * 1.3 + 0.4], [0.16, 0.06, i * 2.1 + 2.0]]:
@@ -205,9 +267,10 @@ func _decor() -> void:
 	var mat := Objets.matiere()
 	matieres.couloir.append(mat)
 	m.poser(self, mat, false)
-	# Le nom de la chaîne dans les studios
-	for q in [["EMPIRE PRESSE", Color("ff9a4d"), Vector3(0.14, 0.85, 19.4)], ["LES ÉMISSIONS", Color("d8b8ff"), Vector3(47.14, 0.85, 7.0)]]:
-		var l := Quartier.texte(q[0], 150, q[1], 0.0068)
+	for q in [["EMPIRE PRESSE", Color("ff8a2b"), Vector3(0.14, 1.32, 19.0)], ["LES ÉMISSIONS", Color("ffe08a"), Vector3(47.14, 1.32, 6.4)], ["LE GRAND QUIZ", Color("ffd23f"), Vector3(47.14, 1.32, 18.6)]]:
+		var l := Quartier.texte(q[0], 150, q[1], 0.0060)
+		l.outline_size = 26
+		l.outline_modulate = Color("1b2f6b")
 		l.position = q[2]
 		l.rotation.y = PI / 2
 		add_child(l)

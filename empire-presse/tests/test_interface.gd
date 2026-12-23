@@ -114,6 +114,76 @@ func verifier_ecran(ou: String) -> void:
 		verifie(ecran.encloses(ui._fenetre.get_global_rect()), "%s : fenêtre trop grande %s" % [ou, ui._fenetre.get_global_rect()])
 
 
+func _doigt(i: int, p: Vector2, genre: String, avant := Vector2.ZERO) -> void:
+	var e: InputEvent
+	if genre == "glisse":
+		e = InputEventScreenDrag.new()
+		e.relative = p - avant
+	else:
+		e = InputEventScreenTouch.new()
+		e.pressed = genre == "pose"
+	e.index = i
+	e.position = p
+	get_viewport().push_input(e, true)
+
+
+## Point du sol qui se trouve sous ce point de l'écran.
+func _sol(p: Vector2) -> Vector3:
+	return Plane(Vector3.UP, 0.0).intersects_ray(ui.camera.project_ray_origin(p), ui.camera.project_ray_normal(p))
+
+
+## Glisser, pincer, boutons + et - : le sol suit les doigts, et rien ne saute.
+func _gestes() -> void:
+	var t := get_viewport().get_visible_rect().size
+	var c := t * Vector2(0.4 if not ui.portrait else 0.5, 0.52)
+	ui.camera.vue_depart()
+	await attendre(90)
+	var s0 := _sol(c)
+	_doigt(0, c, "pose")
+	var p := c
+	for i in 12:
+		var q := p + Vector2(6, -4)
+		_doigt(0, q, "glisse", p)
+		p = q
+		await attendre(1)
+		verifie(_sol(p).distance_to(s0) < 0.12, "le sol suit le doigt (%.2f m, image %d)" % [_sol(p).distance_to(s0), i])
+	# un deuxième doigt se pose, puis on écarte
+	var p2 := p + Vector2(60, 60)
+	var place := ui.camera.position
+	_doigt(1, p2, "pose")
+	await attendre(2)
+	verifie(ui.camera.position.distance_to(place) < 0.02, "poser un deuxième doigt ne bouge pas la vue")
+	var m0 := _sol((p + p2) / 2.0)
+	var large := ui.camera.largeur
+	for i in 10:
+		var q := p2 + Vector2(7, 5)
+		_doigt(1, q, "glisse", p2)
+		p2 = q
+		var q1 := p - Vector2(5, 3)
+		_doigt(0, q1, "glisse", p)
+		p = q1
+		await attendre(1)
+	verifie(ui.camera.largeur < large * 0.7, "écarter les doigts rapproche (%.1f -> %.1f)" % [large, ui.camera.largeur])
+	verifie(_sol((p + p2) / 2.0).distance_to(m0) < 0.15, "le point entre les doigts reste en place (%.2f m)" % _sol((p + p2) / 2.0).distance_to(m0))
+	place = ui.camera.position
+	_doigt(1, p2, "leve")
+	await attendre(3)
+	verifie(ui.camera.position.distance_to(place) < 0.02, "lever un doigt ne bouge pas la vue")
+	_doigt(0, p, "leve")
+	await attendre(20)
+	verifie(ui.camera.position.distance_to(place) < 0.02 and ui.vue.is_empty(), "lever l'autre non plus, et aucun menu ne s'ouvre")
+	large = ui.camera.largeur
+	await toucher(ui._zoom.get_child(1).get_global_rect().get_center())
+	await attendre(40)
+	verifie(ui.camera.largeur > large * 1.2, "le bouton - éloigne")
+	large = ui.camera.largeur
+	await toucher(ui._zoom.get_child(0).get_global_rect().get_center())
+	await attendre(40)
+	verifie(ui.camera.largeur < large * 0.8 and ui.vue.is_empty(), "le bouton + rapproche")
+	ui.camera.vue_depart()
+	await attendre(60)
+
+
 func _partie(f: Vector2i) -> void:
 	print("Écran ", f, " -> ", get_viewport().get_visible_rect().size)
 	var p = load("res://scenes/Principal.tscn").instantiate()
@@ -149,23 +219,29 @@ func _partie(f: Vector2i) -> void:
 	verifie(Partie.d.minute <= Donnees.DEBUT + 2, "l'horloge a attendu (%s)" % Donnees.heure(Partie.d.minute))
 	print("  guide fini en ", gestes, " gestes")
 	Partie.set_process(false)
-	verifie(ui.vue.is_empty(), "le menu se ferme quand le reporter part")
 	await attendre(30)
-	verifie(ui._guide.visible and ui._main.cible == Vector2.INF, "Awa attend le journal, sans la main")
-	await verifier_ecran("attente du journal")
-	await appuyer("Voir", ui._guide)
-	# 2. Le premier journal
+	verifie(ui.vue.is_empty() and ui._voile.visible, "le menu se ferme et Awa dit au revoir")
+	await verifier_ecran("fin du guide")
+	await appuyer("C'est parti")
+	await attendre(12)
+	verifie(not ui._voile.visible and not ui._guide.visible and ui._main.cible == Vector2.INF, "Awa et la main sont parties")
+	# 2. Le premier journal : l'assistante ne revient pas
 	while Partie.d.minute < 600:
 		Partie.avancer()
+		if Partie.d.minute % 30 == 0:
+			await attendre(6)
+			verifie(not ui._guide.visible, "pas de guide à %s" % Donnees.heure(Partie.d.minute))
 	await attendre(12)
-	verifie(ui._antenne.text == "JT de 9h30" and "direct" in ui._guide_txt.text, "journal en direct (%s, %s)" % [ui._antenne.text, ui._guide_txt.text])
+	verifie(ui._antenne.text == "JT de 9h30", "journal en direct (%s)" % ui._antenne.text)
 	while Partie.d.minute < 692:
 		Partie.avancer()
 	await attendre(12)
-	verifie(ui._voile.visible, "fenêtre de fin du guide")
-	await verifier_ecran("fin du guide")
-	await appuyer("C'est parti")
-	verifie(not ui._voile.visible and not ui._guide.visible, "la fenêtre se ferme, le guide aussi")
+	while ui._voile.visible or ui._a_montrer > 0:          # un client a pu proposer un marché
+		ui._a_montrer = 0
+		ui._fermer_fenetre()
+		await attendre(4)
+	verifie(not ui._guide.visible, "aucune bulle après le journal")
+	await _gestes()
 	verifie(ui._gauche.get_children().all(func(b): return b.visible), "tous les boutons sont là")
 	# 3. On touche un meuble dans la salle, on débloque, on améliore
 	Partie.d.argent = 3e6

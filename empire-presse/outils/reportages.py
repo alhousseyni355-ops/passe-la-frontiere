@@ -179,7 +179,7 @@ def bourse(D, I, F):
 def ranger(dossier):
     import json, io
     from PIL import Image as I, ImageDraw as D, ImageFont, ImageEnhance
-    P = os.path.join(ICI, "..", "assets", "polices", "BarlowCondensed-Bold.woff2"); F = lambda t: ImageFont.truetype(P, t); G = I.new("RGB", (L * 4, H * 3))
+    P = os.path.join(ICI, "BarlowCondensed-Bold.woff2"); F = lambda t: ImageFont.truetype(P, t); G = I.new("RGB", (L * 4, H * 3))
     for i, t in enumerate(TITRES):
         im = (I.open(os.path.join(dossier, "%02d.png" % i)).convert("RGB") if i < len(SCENES) else [meteo, bourse][i - len(SCENES)](D, I, F)).resize((L, H), I.LANCZOS)
         if i < len(SCENES): im = ImageEnhance.Color(im).enhance(1.12)
