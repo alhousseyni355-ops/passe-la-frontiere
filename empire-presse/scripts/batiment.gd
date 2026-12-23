@@ -5,7 +5,7 @@ extends Node3D
 const L := 47                   # largeur et profondeur de l'immeuble, en mètres
 const P := 45
 const HAUT := 1.5               # hauteur des murs
-const MURS := {"accueil": "f1e2c4", "redaction": "f3ead8", "studio": "2f3f63", "regie": "46506a", "technique": "cdd6e2", "montage": "566c99", "reunion": "e9d6bd", "pause": "f6d9b4", "archives": "e6e0cf", "stockage": "d6d3c9", "imprimerie": "dcd8cc", "couloir": "f4ecdb", "": "efe0c2"}
+const MURS := {"accueil": "f1e2c4", "redaction": "f3ead8", "studio": "3f5688", "regie": "46506a", "technique": "cdd6e2", "montage": "566c99", "reunion": "e9d6bd", "pause": "f6d9b4", "archives": "e6e0cf", "stockage": "d6d3c9", "imprimerie": "dcd8cc", "couloir": "f4ecdb", "": "efe0c2"}
 # Portes en plus de celle de chaque salle : [x, z, sens du mur, largeur, genre]
 const PORTES := [[14.5, 45.0, "z", 2.9, "vitree"], [43.5, 31.0, "z", 1.5, "bois"]]
 

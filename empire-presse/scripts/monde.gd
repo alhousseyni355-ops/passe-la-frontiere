@@ -263,7 +263,10 @@ func hauteur(x: float, z: float) -> float:
 
 
 func lueur_en(p: Vector3) -> Vector3:
-	return _lueurs[Batiment.salle_en(p.x, p.z)]
+	var cle := Batiment.salle_en(p.x, p.z)
+	if cle == "studio":                        # les projecteurs éclairent d'abord les visages
+		return _lueurs[cle] + Vector3(0.95, 0.90, 0.80) * (0.62 if en_direct and p.z < 18.5 else 0.25)
+	return _lueurs[cle]
 
 
 # ---------------------------------------------------------------- Installation
@@ -988,10 +991,8 @@ func _ambiance(h: float, delta: float) -> void:
 			if cle == "accueil" or cle == "couloir":
 				f = lerpf(0.06, 0.75, nuit) if ouvert else 0.18
 			if cle == "studio":
-				f = maxf(f * 0.75, 0.22)
-				if en_direct:
-					f += 0.18
-			_lueurs[cle] = _lueurs[cle].lerp((froid if cle in ["studio", "technique", "regie", "montage"] else chaud) * f, k)
+				f = maxf(f * 0.95, 0.34) + (0.42 if en_direct else 0.0)
+			_lueurs[cle] = _lueurs[cle].lerp((Vector3(0.94, 0.96, 1.0) if cle == "studio" else froid if cle in ["technique", "regie", "montage"] else chaud) * f, k)
 		if _matieres.has(cle):
 			_matieres[cle].set_shader_parameter("lueur", _lueurs[cle])
 		for m in batiment.matieres.get(cle, []):
