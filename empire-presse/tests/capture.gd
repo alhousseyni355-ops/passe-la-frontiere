@@ -11,6 +11,8 @@ func _ready() -> void:
 	Partie.set_process(false)
 	if niveau > 0:
 		preparer(niveau)
+	if action.begins_with("guide:"):          # guide:étape:vue
+		guide(int(action.get_slice(":", 1)))
 	var jours := int(float(a[0]) / 24.0)          # 57 = 9h, deux jours plus tard
 	while Partie.d.jour <= jours or Partie.d.minute < int(fmod(float(a[0]), 24.0) * 60):
 		Partie.avancer()
@@ -22,8 +24,14 @@ func _ready() -> void:
 	var cam: CameraJeu = p.get_node("Camera")
 	var genre := action.get_slice(":", 0)
 	var reste := action.substr(genre.length() + 1)
+	while ui._voile.visible and action != "bienvenue":
+		ui._fermer_fenetre()
+	if genre == "guide":
+		reste = action.substr(8)
+		genre = reste.get_slice(":", 0)
+		reste = reste.substr(genre.length() + 1)
 	match genre:
-		"-": pass
+		"-", "", "bienvenue": pass
 		"vue":
 			var v := reste.split_floats(",")
 			cam.cible = Vector3(v[0], 0, v[1])
@@ -49,6 +57,17 @@ func _ready() -> void:
 			get_viewport().get_texture().get_image().save_png(a[1].replace(".png", "_%d.png" % k))
 	get_viewport().get_texture().get_image().save_png(a[1])
 	get_tree().quit()
+
+
+## Fait les premières étapes du guide.
+static func guide(n: int) -> void:
+	for i in n:
+		var t := Partie.tuto()
+		var b: String = t[0].get_slice(":", 1)
+		match t[0].get_slice(":", 0):
+			"meubles": Partie.construire(t[4] + (":1" if b == "camera" else ":0"))
+			"poste": Partie.embaucher(Donnees.MEUBLES[b].metier, 0, t[4] + (":1" if b == "camera" else ":0"))
+			"envois": Partie.envoyer([Partie.reporters_libres()[0].id])
 
 
 ## Un grand immeuble pour les photos : tout est construit au même niveau, tout le monde est là.

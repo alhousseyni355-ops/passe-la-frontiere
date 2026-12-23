@@ -1,6 +1,8 @@
 extends Node
-## Vérifie le plan : meubles qui se touchent ou dépassent, postes inaccessibles, gens qui n'arrivent pas.
+## Vérifie le plan : meubles qui se touchent ou dépassent, postes inaccessibles, gens qui n'arrivent pas ou traversent quelque chose.
+## Arguments : « plan », ou bien niveau du matériel (1 à 4) et heure de départ. Chaque essai couvre 3 h 20 du jeu.
 var fautes := 0
+var compte := {"livre": 0, "retour": 0}
 
 
 func faute(t: String) -> void:
@@ -45,11 +47,16 @@ func _ready() -> void:
 		_circulation()
 		_fin()
 		return
-	# 2. Une journée complète : tout le monde arrive à son poste, personne ne traverse un mur
+	# 2. Une partie de la journée : tout le monde arrive à son poste, personne ne traverse un mur
 	var niveau := int(arg[0]) if arg.size() > 0 else 1
 	Partie.nouvelle_partie(3)
 	Partie.set_process(false)
 	preload("res://tests/capture.gd").preparer(niveau)
+	var debut := int(float(arg[1]) * 60) if arg.size() > 1 else 355
+	while Partie.d.jour < 2 or Partie.d.minute < debut:
+		Partie.avancer()
+		if Partie.d.minute % 20 == 0:
+			Partie.envoyer(Partie.reporters_libres().map(func(e): return e.id))
 	var p = load("res://scenes/Principal.tscn").instantiate()
 	add_child(p)
 	var m: Monde = p.get_node("Monde")
@@ -71,46 +78,87 @@ func _ready() -> void:
 				faute("dernier pas trop long vers %s : %.1f m" % [id, c[-2].distance_to(but.p)])
 		for q in Monde.sieges(id):
 			var c := m.chemin(Vector3(14.5, 0, 43), q.p)
-			if c.size() < 2 or c[-2].distance_to(q.p) > 2.6:
+			if c.size() < 2 or c[-2].distance_to(q.p) > (2.95 if Partie_place(id) == "gradin" else 2.6):      # les gradins ont trois rangs
 				faute("siège difficile à atteindre : %s (%s)" % [id, Partie_place(id)])
 				break
-	Partie.vitesse = 1
+	Partie.acceleration = 2.0
 	Partie.set_process(true)
 	var mur := 0
+	var dedans := 0
+	var dessus := 0
+	var pas := 0
 	var loin := 0
 	var images := 0
 	var absents := {}
 	var trajets := 0
-	while images < 30 * 150:
+	var reposes := {}          # dernier endroit où chacun s'est arrêté
+	var pauses := 0
+	Partie.evenement.connect(_compter)
+	var rects := []
+	for id in Partie.d.meubles:
+		if not id.begins_with("parking"):
+			for q in Monde.emprise(id):
+				if minf(q.size.x, q.size.y) > 0.25:
+					rects.append([q.grow(-0.10), id])
+	while images < 3000:
 		await get_tree().process_frame
 		images += 1
-		if images % 7 == 0:
-			for g in m.gens.values() + m.visiteurs:
-				if g.dehors:
+		if images % 300 == 0:
+			Partie.envoyer(Partie.reporters_libres().map(func(e): return e.id))
+		if images % 6 == 0:
+			var foule: Array = m.gens.values() + m.visiteurs
+			var marche := []
+			for g in foule:
+				if g.dehors or not g.visible:
+					reposes[g] = Vector3(0, 0, -99)
 					continue
-				for r in m.batiment.obstacles:
-					if r.grow(-0.02).has_point(Vector2(g.position.x, g.position.z)) and not _porte(m, g.position):
+				var ici_p := Vector2(g.position.x, g.position.z)
+				for b in m.batiment.obstacles:
+					if b.grow(-0.02).has_point(ici_p) and not _porte(m, g.position):
 						mur += 1
 						if mur < 6:
 							print("  dans un mur : ", g.infos.get("metier", "visiteur"), " ", g.position, " état ", g.etat)
-		var route: Array = m.quartier._voitures.filter(func(v): return v.n.visible and v.v > 0.0)
+				if not g.occupe():
+					reposes[g] = g.position
+					continue
+				if g.position.distance_to(g._but.p) < 1.7 or g.position.distance_to(reposes.get(g, Vector3(0, 0, -99))) < 1.7:
+					continue
+				pas += 1
+				marche.append(g)
+				for q in rects:
+					if q[0].has_point(ici_p):
+						dedans += 1
+						if dedans < 8:
+							print("  dans un meuble : ", g.infos.get("metier", "visiteur"), " ", g.position, " ", q[1])
+			for a in marche.size():
+				for b in a:
+					if marche[a].position.distance_to(marche[b].position) < 0.30:
+						dessus += 1
+		var route: Array = m.quartier._voitures.filter(func(v): return v.n.visible and v.v != 0.0)
 		trajets = maxi(trajets, route.filter(func(v): return v.has("fin")).size())
 		for a in route.size():
 			for b in a:
-				if absf(route[a].n.position.x - route[b].n.position.x) < 4.8 and absf(route[a].n.position.z - route[b].n.position.z) < 2.0:
+				if absf(route[a].n.position.z - route[b].n.position.z) < 2.0 and absf(route[a].n.position.x - route[b].n.position.x) < maxf(route[a].long, route[b].long) * 0.72:      # "long" : la longueur et l'espace qui suit
 					faute("deux véhicules se touchent : %s et %s" % [route[a].n.position, route[b].n.position])
 		if images % 300 == 0:
 			for id in m.gens:
 				var g: Personnage = m.gens[id]
-				absents[id] = absents.get(id, 0) + 1 if g.dehors and g.infos.etat in ["poste", "ecrit"] and Partie.est_ouvert() else 0
+				var ici: bool = g.infos.etat in ["poste", "ecrit", "pause", "livre"]
+				pauses += 1 if g.infos.etat == "pause" and Batiment.salle_en(g.position.x, g.position.z) == "pause" else 0
+				absents[id] = absents.get(id, 0) + 1 if g.dehors and ici and Partie.est_ouvert() else 0
 				if absents[id] > 3:
 					faute("%s n'est jamais revenu" % g.infos.metier)
 				if g.etat == "" and not g.occupe() and not g.dehors and g.infos.etat in ["poste", "ecrit"] and g.position.distance_to(Monde.poste_de(g.infos).p) > 0.3:
 					loin += 1
-	print("jour %d %s : %d passages dans un mur, %d mal placés, véhicules de reportage sur la route : %d" % [Partie.d.jour, Donnees.heure(Partie.d.minute), mur, loin, trajets])
-	if mur > 25 or loin > 0:
+	print("niveau %d, %s -> jour %d %s : mur %d, meuble %d, l'un sur l'autre %d (sur %d pas), mal placés %d, vus en salle de pause %d, retours %d, livraisons %d, véhicules %d" % [niveau, Donnees.heure(debut), Partie.d.jour, Donnees.heure(Partie.d.minute), mur, dedans, dessus, pas, loin, pauses, compte.retour, compte.livre, trajets])
+	if mur > 25 or loin > 0 or dedans > pas * 0.004 or dessus > pas * 0.01:
 		faute("déplacements")
 	_fin()
+
+
+func _compter(nom: String, _i: Dictionary) -> void:
+	if compte.has(nom):
+		compte[nom] += 1
 
 
 func _porte(m: Monde, p: Vector3) -> bool:

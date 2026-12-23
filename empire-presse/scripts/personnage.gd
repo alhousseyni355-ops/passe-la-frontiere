@@ -194,6 +194,10 @@ func creer(m, o: Dictionary) -> Personnage:
 	return self
 
 
+func corps() -> MeshInstance3D:
+	return _corps
+
+
 func jouer(nom: String) -> void:
 	if nom == clip or not _f[0].clips.has(nom):
 		return

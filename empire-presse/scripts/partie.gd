@@ -35,7 +35,7 @@ func nouvelle_partie(graine := -1) -> void:
 		_al.seed = graine
 	d = {"version": 4, "jour": 1, "minute": Donnees.DEBUT, "argent": float(Donnees.ARGENT_DEPART), "rep": 6.0, "abonnes": 0.0, "meubles": {}, "pannes": {}, "equipe": [], "candidats": {},
 		"reportages": [], "grille": ["rediffusion", "rediffusion", "rediffusion", "debat", "debat"], "fidelite": {}, "sujets": [], "sujet": -1,
-		"recettes": {}, "depenses": {}, "heure_r": {}, "heure_p": {}, "histo": [], "audience": 0.0, "pic": 0.0, "record": 0.0, "note": 0.0, "sponsors": [], "marches": [], "occasions": [], "prochaine": 0, "boosts": [], "invite": "",
+		"recettes": {}, "depenses": {}, "heure_r": {}, "heure_p": {}, "courbe": [], "histo": [], "audience": 0.0, "pic": 0.0, "record": 0.0, "note": 0.0, "sponsors": [], "marches": [], "occasions": [], "prochaine": 0, "boosts": [], "invite": "",
 		"journaux": 0, "tuto": 0, "missions": [], "suite": 0, "compteurs": {}, "jour_c": {}, "objectif": {}, "clients": 0.0, "marketing": 0, "dernier": "", "n": 1, "sauve": 0, "heure_max": 0, "vus": 0.0}
 	for cle in Donnees.DEPART:
 		for i in Donnees.DEPART[cle]:
@@ -143,6 +143,8 @@ func _process(delta: float) -> void:
 	if _vu > 0 and ici - _vu > 60 and d.sauve > 0:
 		_retour()          # le téléphone ou le navigateur avait mis le jeu en sommeil
 	_vu = ici
+	if guide_bloque():
+		_aider_guide()
 	_reste += minf(delta, 0.25) * rythme()
 	while _reste >= 1.0:
 		_reste -= 1.0
@@ -227,6 +229,7 @@ func _heure() -> void:
 		depenser(d.heure_p[k], k)
 	d.argent = roundf(d.argent)
 	_signale("heure", {"r": r, "p": p, "net": r - p, "detail": d.heure_r})
+	d.courbe.append({"h": posmod(int(d.minute / 60.0) - 1, 24), "net": r - p})
 	d.heure_r = {}
 	d.heure_p = {}
 	_change()
@@ -497,6 +500,7 @@ func former(id: int) -> bool:
 
 func _matin() -> void:
 	d.jour_c = {}
+	d.courbe = []
 	d.candidats = {}
 	for e in d.equipe:
 		e.energie = 100.0
@@ -1154,6 +1158,7 @@ func avancement(cle: String) -> float:
 					n = n + 1 if a == "meubles" else maxi(n, d.meubles[id])
 			return n
 		"equipe": return d.equipe.filter(func(e): return e.metier == b).size()
+		"poste": return d.equipe.filter(func(e): return place(e.poste)[0] == b).size()
 		"programmes": return d.grille.filter(func(g): return g != "rediffusion").size()
 		"audience": return d.record
 		"audience_jour": return d.pic
@@ -1182,7 +1187,29 @@ func tuto() -> Array:
 	return Donnees.TUTO[d.tuto] if d.tuto < Donnees.TUTO.size() else []
 
 
+## Le guide ne peut pas se bloquer : s'il manque de quoi payer l'étape en cours, un coup de pouce arrive.
+func _aider_guide() -> void:
+	var t := tuto()
+	if not guide_bloque() or t.is_empty():
+		return
+	var b: String = t[0].get_slice(":", 1)
+	var faut := 0.0
+	if t[0].begins_with("meubles:"):
+		faut = Donnees.prix(b, 1)
+	elif t[0].begins_with("poste:"):
+		for c in candidats(Donnees.MEUBLES[b].metier):
+			faut = prix_embauche(c) if faut == 0.0 else minf(faut, prix_embauche(c))
+	if d.argent < faut:
+		gagner(faut - d.argent, "Aide à la presse")
+		_dire("Un coup de pouce pour continuer !", "bien")
+
+
 func _verifier_missions() -> void:
+	_etape()
+	_aider_guide()
+
+
+func _etape() -> void:
 	var t := tuto()
 	if t.size() > 0 and mission_prete(t):
 		d.tuto += 1

@@ -40,9 +40,10 @@ void vertex() { p = VERTEX; }
 void fragment() {
 	float a = sin(p.x * 0.55 + TIME * 0.7 + sin(p.z * 0.8 + TIME * 0.5) * 1.3);
 	float b = sin(p.z * 2.3 - TIME * 0.9 + sin(p.x * 0.9) * 1.6);
-	float e = smoothstep(1.35, 1.9, a + b);
-	vec3 jour = mix(vec3(0.075, 0.21, 0.27), vec3(0.11, 0.29, 0.35), 0.5 + 0.25 * (a + b)) + e * vec3(0.30, 0.38, 0.38);
-	vec3 soir = vec3(0.016, 0.028, 0.075) + e * vec3(0.42, 0.26, 0.08);
+	float c = sin(p.x * 1.9 - p.z * 1.1 + TIME * 1.1);
+	float e = smoothstep(1.1, 2.6, a + b + 0.7 * c);
+	vec3 jour = mix(vec3(0.085, 0.225, 0.28), vec3(0.12, 0.30, 0.35), 0.5 + 0.22 * (a + b)) + e * vec3(0.17, 0.22, 0.22);
+	vec3 soir = vec3(0.016, 0.028, 0.075) + e * vec3(0.26, 0.17, 0.07);
 	ALBEDO = mix(jour, soir, nuit);
 }"""
 # Bouches de métro : là où les gens arrivent et repartent. [milieu, sens de l'entrée]
@@ -196,8 +197,8 @@ func construire() -> void:
 	_semer("fixe_kiosque", [[28.6, 47.0, 0]], true)
 	obstacles.append(Rect2(27.2, 46.0, 2.8, 2.0))
 	_semer("fixe_colonne", [[-3.6, 43.6, 0, 1.1], [45.5, 59.0, 40, 1.1], [67.2, 38.0, 90, 1.1]], true, 0.9)
-	_semer("fixe_terrasse", [[-13.3, 39.0, 90, 1.1], [-13.3, 15.0, 90, 1.1], [15.0, -11.6, 0, 1.1], [51.0, -11.6, 0, 1.1]], true)
-	_semer("fixe_bouquiniste", range(9).map(func(i): return [-14.5 + i * 10.0, 61.5, 0, 1.15]) + range(9).map(func(i): return [-11.9 + i * 10.0, 61.5, 0, 1.15]), true)
+	_semer("fixe_terrasse", [[-13.3, 39.0, 90, 1.1], [-13.3, 15.0, 90, 1.1], [15.0, -11.6, 0, 1.1], [51.0, -11.6, 0, 1.1]], false)
+	_semer("fixe_bouquiniste", range(9).map(func(i): return [-14.5 + i * 10.0, 61.5, 0, 1.15]) + range(9).map(func(i): return [-11.9 + i * 10.0, 61.5, 0, 1.15]), false)
 	_semer("fixe_moto", [[32.6, 46.2, 60], [43.0, 58.0, 90], [44.0, 58.0, 90]], true, 0.4)
 	# Halos des lampes, ombre au pied des murs
 	var h := Maquette.new()
@@ -229,12 +230,22 @@ func _immeubles() -> void:
 	for i in 15:                    # l'autre rive
 		if i != 11:
 			l.append([0 if i in [10, 14] else 2 + i % 3, -57.0 + i * 12.0 - (1.0 if i < 11 else -1.0), 97.5, 0, true])
+	var ombres := Maquette.new()      # des boîtes simples, invisibles, font les ombres des façades : c'est bien plus léger
 	for q in l:
 		var p := Vector3(q[1], RUE, q[2])
-		Objets.poser("fixe_immeuble%d" % q[0], self, _mat, p, q[3], q[4])
+		Objets.poser("fixe_immeuble%d" % q[0], self, _mat, p, q[3], false)
+		if q[4]:
+			var h: float = Objets.boite("fixe_immeuble%d" % q[0]).end.y
+			var c := Vector3(11, 0, 12) if q[3] != 0 else Vector3(12, 0, 11)
+			ombres.boite(p + Vector3(0, (h - 4.0) / 2.0, 0), Vector3(c.x, h - 4.0, c.z), Color.WHITE)
+			ombres.boite(p + Vector3(0, h - 2.8, 0), Vector3(c.x - 2.4, 2.4, c.z - 2.4), Color.WHITE)
 		Objets.poser("fixe_vitres%d" % q[0], self, _fenetres, p, q[3], false)
 		var t := Vector2(12, 11) if q[3] == 0 else Vector2(11, 12)
 		obstacles.append(Rect2(Vector2(q[1], q[2]) - t / 2.0, t))
+	for i in 9:                     # les étals des bouquinistes
+		for x in [-14.5, -11.9]:
+			ombres.boite(Vector3(x + i * 10.0, RUE + 0.75, 61.5), Vector3(2.3, 1.5, 0.8), Color.WHITE)
+	ombres.poser(self, Maquette.matiere(Maquette.CODE)).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	# Les rues du fond : des immeubles plus simples, dessinés tous ensemble
 	var points := [[], [], []]
 	var n := 0

@@ -38,6 +38,7 @@ var _cadre: MeshInstance3D
 var _prochain := 1.0
 var _flanerie := 3.0
 var _temps := 0.0
+var _fines := 0.0
 var _vans := {}                # place de parking -> tween en cours
 var _soleil: DirectionalLight3D
 var _ombres: bool = Engine.get_version_info().minor >= 2 and RenderingServer.get_rendering_device() == null
@@ -1138,6 +1139,10 @@ func _process(delta: float) -> void:
 		for p in l:
 			if is_instance_valid(p) and not p.dehors:
 				_foule.append(p)
+	_fines -= delta
+	if _fines < 0.0:
+		_fines = 0.4
+		_ombres_fines()
 	_vie_accueil(delta)
 	_vie_de_bureau(delta)
 	_barres()
@@ -1202,6 +1207,15 @@ func _faisceaux(cle: String) -> void:
 func portee_ombres(m: float) -> void:
 	if absf(_soleil.directional_shadow_max_distance - m) > 1.0:
 		_soleil.directional_shadow_max_distance = m
+
+
+## Vus de loin, les gens et les meubles n'ont plus d'ombre : on ne la verrait pas, et l'image se dessine plus vite.
+func _ombres_fines() -> void:
+	var oui := camera == null or camera.par_pixel < 0.135
+	var v := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if oui else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for o in _meubles.values() + (_foule + passants).map(func(p): return p.corps()):
+		if o.cast_shadow != v:
+			o.cast_shadow = v
 
 
 ## Sans ombres, le jeu est plus léger pour un vieux téléphone.

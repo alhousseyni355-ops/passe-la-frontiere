@@ -89,7 +89,7 @@ const MEUBLES := {
 	"rayonnage": {"nom": "Rayonnage", "prix": 65000, "effets": {"stock": [-3, -5, -8, -11]}, "texte": "Bien rangé, le matériel coûte moins cher."},
 	"menage": {"nom": "Chariot de ménage", "prix": 40000, "metier": "agent", "effets": {"proprete": [12, 20, 30, 42]}, "texte": "Des locaux propres du matin au soir."},
 	"presse": {"nom": "Machine du journal papier", "prix": 320000, "metier": "imprimeur", "effets": {"papier": [1200, 3200, 8000, 18000]}, "texte": "Le journal papier sort d'ici, chaque soir."},
-	"imprimante": {"nom": "Imprimante du journal TV", "prix": 110000, "metier": "imprimeur", "effets": {"conseil": [5, 10, 16, 24]}, "texte": "Les reporters y donnent les textes du journal télévisé."},
+	"imprimante": {"nom": "Imprimante du journal TV", "prix": 110000, "metier": "imprimeur", "effets": {"conseil": [5, 10, 16, 24]}, "texte": "Les reporters y donnent leurs textes."},
 	"pliage": {"nom": "Table de pliage", "prix": 90000, "metier": "imprimeur", "effets": {"papier": [400, 1000, 2400, 5500]}, "texte": "Plier, couper, attacher les paquets."},
 	"papier": {"nom": "Réserve de papier", "prix": 70000, "effets": {"papier": [300, 800, 1900, 4000]}, "texte": "Jamais à court de papier."},
 	"camionnette": {"nom": "Véhicule de reportage", "prix": 260000, "effets": {"terrain": [12, 22, 34, 50]}, "texte": "Les équipes partent et reviennent plus vite."},
@@ -107,7 +107,7 @@ const SALLES := {
 	"studio": {"nom": "Studio TV", "icone": "studio", "zone": Rect2(0, 12, 20, 12), "sol": "studio", "porte": [17.6, 24.0, "z", 1.6], "texte": "Le journal est présenté ici à 9h30, midi et 19h.",
 		"places": [["plateau", 7.6, 2.5, 0], ["camera", 7.6, 8.5, 0], ["camera", 5.0, 8.0, -18], ["camera", 10.2, 8.0, 18], ["lumiere", 2.0, 7.0, 150], ["lumiere", 13.2, 7.0, 205], ["salon", 16.4, 0.9, 0], ["plante", 1.05, 10.9, 0], ["plante", 18.9, 6.4, 0]]},
 	"emissions": {"nom": "Studio des émissions", "icone": "reunion", "zone": Rect2(47, 0, 18, 14), "sol": "studio", "porte": [47.0, 12.5, "x", 1.6], "texte": "Débats, culture, sport : les émissions se font ici.",
-		"places": [["debat", 8.6, 3.2, 0], ["camera_e", 8.6, 9.6, 0], ["camera_e", 5.4, 9.0, -20], ["camera_e", 11.8, 9.0, 20], ["lumiere_e", 2.2, 5.6, 150], ["lumiere_e", 13.4, 5.2, 205], ["gradin", 16.0, 8.6, -90], ["plante", 1.05, 1.1, 0], ["plante", 16.9, 1.1, 0]]},
+		"places": [["debat", 8.6, 3.2, 0], ["camera_e", 8.6, 9.6, 0], ["camera_e", 5.4, 9.0, -20], ["camera_e", 11.8, 9.0, 20], ["lumiere_e", 2.2, 5.6, 150], ["lumiere_e", 15.2, 3.7, 235], ["gradin", 16.0, 8.6, -90], ["plante", 1.05, 1.1, 0], ["plante", 16.9, 1.1, 0]]},
 	"parking": {"nom": "Parking", "icone": "parking", "zone": Rect2(35, 33, 25, 12), "sol": "goudron", "porte": [], "texte": "Les véhicules emmènent l'équipe sur le terrain.",
 		"places": [["camionnette", 3.0, 5.4, -90], ["camionnette", 7.0, 5.4, -90], ["camionnette", 11.0, 5.4, -90], ["camionnette", 15.0, 5.4, -90], ["parabole", 21.6, 3.2, 0], ["parabole", 21.6, 7.6, 0]]},
 	"pause": {"nom": "Salle de pause", "icone": "pause_cafe", "zone": Rect2(0, 27, 13, 9), "sol": "damier", "porte": [13.0, 32.5, "x", 1.4], "texte": "Une équipe reposée travaille plus vite.",
@@ -180,10 +180,10 @@ const ALERTES := ["Un gros orage bloque la ville", "Un incendie au grand marché
 const TUTO := [      # le guide du début, avec la main
 	["meubles:plateau", 1, "Pose la table du journal", 30000, "studio"],
 	["meubles:camera", 1, "Pose la caméra", 30000, "studio"],
-	["equipe:journaliste", 1, "Recrute un journaliste", 30000, "studio"],
-	["equipe:cameraman", 1, "Recrute un caméraman", 30000, "studio"],
+	["poste:plateau", 1, "Recrute un journaliste", 30000, "studio"],
+	["poste:camera", 1, "Recrute un caméraman", 30000, "studio"],
 	["meubles:bureau_r", 1, "Pose un bureau de reporter", 30000, "redaction"],
-	["equipe:reporter", 1, "Recrute un reporter", 30000, "redaction"],
+	["poste:bureau_r", 1, "Recrute un reporter", 30000, "redaction"],
 	["envois", 1, "Envoie ton reporter sur le terrain", 50000, "redaction"],
 	["jt", 1, "Regarde ton premier journal, de 9h30 à 11h30", 100000, "studio"]]
 const TUTO_LIBRE := 7      # à partir de cette étape, l'horloge avance

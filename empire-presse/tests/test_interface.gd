@@ -40,6 +40,8 @@ func boutons(n: Node, l := []) -> Array:
 
 
 func texte_de(b: Node) -> String:
+	if b is Control and not b.visible:
+		return ""
 	var t: String = b.text if b is Button or b is Label else ""
 	for c in b.get_children():
 		t += " " + texte_de(c)
@@ -119,74 +121,142 @@ func _partie(f: Vector2i) -> void:
 	ui = p.get_node("Interface")
 	await attendre(8)
 	Partie.set_process(false)
-	verifie(Partie.active and ui.vue.is_empty() and not ui._voile.visible, "la partie démarre sans menu")
+	verifie(Partie.active and ui.vue.is_empty() and ui._voile.visible, "Awa accueille le joueur")
+	await verifier_ecran("bienvenue")
+	await appuyer("Commencer")
+	verifie(not ui._voile.visible, "la fenêtre d'accueil se ferme")
 	await verifier_ecran("départ")
-	# 1. On touche la Rédaction dans le décor, comme le guide le demande
-	await attendre(60)
-	var c: Vector2 = Donnees.SALLES.redaction.zone.get_center()
-	await toucher(ui.camera.unproject_position(Vector3(c.x, 0.4, c.y)))
-	verifie(ui.vue.get("cle", "") == "redaction", "toucher la Rédaction ouvre sa fiche (%s)" % ui.vue)
-	verifie(Partie.place(ui.vue.id)[0] == "bureau_r" and Partie.niveau(ui.vue.id) == 0, "le guide choisit un bureau libre")
-	verifie(ui.monde._fantomes.has(ui.vue.id), "aperçu vert visible")
-	await verifier_ecran("fiche de la Rédaction")
-	var avant: float = Partie.d.argent
-	await appuyer("Construire ·")
-	verifie(Partie.d.meubles.size() == 8 and Partie.d.argent < avant, "bureau construit")
-	verifie(Partie.d.tuto == 1, "étape 1 du guide")
-	# 2. Recruter
-	await appuyer("Recruter", ui._entete)
-	await verifier_ecran("recrutement")
-	await appuyer("Recruter", ui._contenu)
-	verifie(Partie.d.equipe.size() == 6 and Partie.d.tuto == 2, "journaliste recruté")
-	# On touche un meuble dans la salle
-	await attendre(40)
-	var q := ui.camera.unproject_position(Monde.lieu("redaction:0")[0] + Vector3(0, 0.6, 0))
-	if ui.portrait:
-		await toucher(q)
-		verifie(ui.vue.get("id", "") == "redaction:0", "toucher un bureau le choisit (%s)" % ui.vue)
-	await toucher(ui._p_fermer.get_global_rect().get_center())
-	verifie(ui.vue.is_empty(), "la croix ferme le menu")
-	# 3. Programmes
-	await appuyer("Programmes", ui._bas)
-	await verifier_ecran("programmes")
-	await appuyer(Partie.d.sujets[1].titre)
-	verifie(Partie.d.sujet == 1, "sujet choisi")
-	await appuyer("10:30")
-	await verifier_ecran("choix d'émission")
-	await appuyer("Éducation")
-	verifie(Partie.d.grille[1] == "education" and Partie.d.tuto == 3, "émission programmée")
-	# 4. Le bouton Voir du guide mène à la caméra
-	ui.fermer()
-	await attendre(12)
+	Partie.set_process(true)
+	# 1. Le guide : on touche exactement là où la main le montre, du début à la fin
+	var gestes := 0
+	var avant := -1
+	while Partie.guide_bloque() and gestes < 40:
+		await attendre(50)
+		verifie(ui._guide.visible and ui._guide_txt.text != "", "Awa explique l'étape %d" % Partie.d.tuto)
+		verifie(ui._main.cible != Vector2.INF, "la main montre quelque chose à l'étape %d (%s)" % [Partie.d.tuto, ui.vue])
+		verifie(ui.racine.get_global_rect().has_point(ui._main.cible), "la main est dans l'écran")
+		await verifier_ecran("guide %d %s" % [Partie.d.tuto, ui.vue.get("type", "")])
+		if Partie.d.tuto != avant:
+			avant = Partie.d.tuto
+			print("  étape ", avant, " : ", ui._guide_txt.text)
+		if ui._main.cible == Vector2.INF:
+			break
+		await toucher(ui._main.cible)
+		gestes += 1
+	verifie(Partie.d.tuto == Donnees.TUTO_LIBRE, "le guide se termine en suivant la main (étape %d, %d gestes)" % [Partie.d.tuto, gestes])
+	verifie(gestes <= 24, "le guide est court (%d gestes)" % gestes)
+	verifie(Partie.jt_possible() and Partie.occupe("camera", "studio") and Partie.reporters()[0].etat == "terrain", "studio prêt, reporter parti")
+	verifie(Partie.d.minute <= Donnees.DEBUT + 2, "l'horloge a attendu (%s)" % Donnees.heure(Partie.d.minute))
+	print("  guide fini en ", gestes, " gestes")
+	Partie.set_process(false)
+	verifie(ui.vue.is_empty(), "le menu se ferme quand le reporter part")
+	await attendre(30)
+	verifie(ui._guide.visible and ui._main.cible == Vector2.INF, "Awa attend le journal, sans la main")
+	await verifier_ecran("attente du journal")
 	await appuyer("Voir", ui._guide)
-	verifie(ui.vue.get("id", "") == "studio:1", "le guide montre la caméra (%s)" % ui.vue)
-	await appuyer("Améliorer")
-	verifie(Partie.niveau("studio:1") == 2 and Partie.d.tuto == 4, "caméra améliorée")
-	while Partie.d.minute < 610:
+	# 2. Le premier journal
+	while Partie.d.minute < 600:
+		Partie.avancer()
+	await attendre(12)
+	verifie(ui._antenne.text == "JT de 9h30" and "direct" in ui._guide_txt.text, "journal en direct (%s, %s)" % [ui._antenne.text, ui._guide_txt.text])
+	while Partie.d.minute < 692:
 		Partie.avancer()
 	await attendre(12)
 	verifie(ui._voile.visible, "fenêtre de fin du guide")
 	await verifier_ecran("fin du guide")
 	await appuyer("C'est parti")
-	verifie(not ui._voile.visible and not Partie.en_attente, "la fenêtre se ferme")
-	# Les occasions
-	for g in Donnees.OCCASIONS:
+	verifie(not ui._voile.visible and not ui._guide.visible, "la fenêtre se ferme, le guide aussi")
+	verifie(ui._gauche.get_children().all(func(b): return b.visible), "tous les boutons sont là")
+	# 3. On touche un meuble dans la salle, on débloque, on améliore
+	Partie.d.argent = 3e6
+	ui.ouvrir({"type": "salle", "cle": "redaction"})
+	await attendre(60)
+	if ui.portrait:
+		await toucher(ui.camera.unproject_position(Monde.lieu("redaction:3")[0] + Vector3(0, 0.6, 0)))
+		verifie(ui.vue.get("id", "") == "redaction:3", "toucher une place la choisit (%s)" % ui.vue)
+	else:
+		ui.ouvrir({"type": "salle", "cle": "redaction", "id": "redaction:3"})
+	verifie(ui.monde._fantomes.has(ui.vue.id), "aperçu vert visible")
+	var id: String = ui.vue.id
+	await appuyer("Débloquer ·")
+	verifie(Partie.niveau(id) == 1, "bureau débloqué")
+	await appuyer("Améliorer ·")
+	verifie(Partie.niveau(id) == 2, "bureau amélioré")
+	await toucher(ui._p_fermer.get_global_rect().get_center())
+	verifie(ui.vue.is_empty(), "la croix ferme le menu")
+	# 4. Le recrutement
+	await appuyer("Recruter", ui._bas)
+	await verifier_ecran("recrutement")
+	verifie(ui.vue.type == "personnel", "menu du recrutement")
+	var nb0: int = Partie.reporters().size()
+	await appuyer("Recruter", ui._contenu, 1)
+	verifie(ui.vue.type == "recruter" and Partie.metier_de(ui.vue.id) == "reporter", "choix d'un reporter (%s)" % ui.vue)
+	await verifier_ecran("candidats")
+	await appuyer("Recruter", ui._contenu)
+	verifie(Partie.reporters().size() == nb0 + 1 and ui.vue.type == "personnel", "reporter recruté")
+	await appuyer("Ajouter un poste", ui._contenu)
+	verifie(ui.vue.type == "salle", "« Ajouter un poste » mène au meuble")
+	# 5. Envoyer les reporters
+	ui.fermer()
+	await attendre(6)
+	await toucher(ui._b_reporters.get_global_rect().get_center())
+	verifie(ui.vue.get("type", "") == "reportages", "le micro ouvre les reporters")
+	await verifier_ecran("reporters")
+	await appuyer("Envoyer", ui._contenu if ui._entete.get_child_count() == 0 else ui.racine)
+	verifie(Partie.reporters().any(func(e): return e.etat == "terrain"), "reporter envoyé")
+	ui.fermer()
+	# 6. Programmes
+	await appuyer("Programmes", ui._bas)
+	await verifier_ecran("programmes")
+	await appuyer("14:30")
+	await verifier_ecran("choix d'émission")
+	await appuyer("Éducation")
+	verifie(Partie.d.grille[1] == "education", "émission programmée")
+	ui.fermer()
+	# 7. Un marché s'ouvre tout seul ; il manque des reporters, puis on accepte
+	Partie.d.occasions = []
+	for e in Partie.reporters():
+		e.etat = "terrain"
+		e.fin = Partie.temps() + 50
+		e.mission = 0
+	Partie.proposer("marche")
+	await attendre(30)
+	verifie(ui._voile.visible and ui._offre == Partie.d.occasions[0].id, "le marché s'ouvre tout seul")
+	await verifier_ecran("marché sans reporter")
+	await appuyer("Plus tard", ui._fenetre)
+	for e in Partie.reporters():
+		e.etat = "maison"
+		e.energie = 100.0
+	Partie.d.prochaine = Partie.temps() + 900
+	for g in ["info", "invite", "sponsor", "pic", "marche"]:
 		Partie.d.occasions = []
 		Partie.proposer(g)
 		await attendre(12)
 		verifie(ui._droite.get_child_count() == 1, "occasion visible : " + g)
-		ui.fermer()
-		await attendre(4)
+		if ui._voile.visible:
+			await appuyer("Décider plus tard", ui._fenetre)
 		await toucher(ui._droite.get_child(0).get_global_rect().get_center())
 		await verifier_ecran("occasion " + g)
 		await appuyer(Donnees.OCCASIONS[g].accepte)
 		verifie(Partie.d.occasions.is_empty() and not ui._voile.visible, "occasion acceptée : " + g)
-	# Vitesse
-	for i in 4:
-		await toucher(ui._vitesses[i][0].get_global_rect().get_center())
-		verifie(Partie.vitesse == i, "vitesse %d" % i)
+		for e in Partie.reporters():
+			if g != "marche":
+				e.etat = "maison"
+				e.mission = 0
+	verifie(Partie.d.marches.size() == 1, "marché en cours")
+	ui.ouvrir({"type": "reportages"})
+	await verifier_ecran("reporters et marché")
+	while Partie.d.marches.size() > 0 and Partie.d.minute < 1300:
+		Partie.avancer()
+	verifie(Partie.d.compteurs.get("marches", 0) == 1, "marché payé")
+	while ui._voile.visible:
+		ui._fermer_fenetre()
+	ui.fermer()
+	# Aucun bouton de vitesse, aucun cadenas
+	verifie(not ("_vitesses" in ui) and Partie.rythme() == 1.0, "une minute dure une seconde")
 	# Tous les menus, au début puis avec un grand immeuble
 	for niveau in [0, 2, 4]:
+		ui.fermer()
 		if niveau > 0:
 			preload("res://tests/capture.gd").preparer(niveau)
 			ui.monde.installer()
@@ -194,11 +264,13 @@ func _partie(f: Vector2i) -> void:
 			while Partie.d.minute < 1000 + niveau:
 				Partie.avancer()
 			for i in 3:
-				Partie.d.histo.append({"jour": i + 1, "r": 5e5, "p": 7e5 * i, "pic": 0.0, "rep": 9.0, "net": 5e5 - 7e5 * i})
-			while ui._voile.visible:
-				await appuyer("Continuer")
-		for o in Interface.ONGLETS:
-			await appuyer(o[1], ui._bas) if ui._bas.visible else ui.ouvrir({"type": o[0]})
+				Partie.d.histo.append({"jour": i + 1, "r": 5e5, "p": 7e5 * i, "achats": 0.0, "pic": 0.0, "rep": 9.0, "net": 5e5 - 7e5 * i})
+			while ui._voile.visible or ui._a_montrer > 0:
+				ui._a_montrer = 0
+				ui._fermer_fenetre()
+				await attendre(4)
+		for o in Interface.ONGLETS + [["reportages", "Reporters"]]:
+			await appuyer(o[1], ui._bas) if o[0] != "reportages" else ui.ouvrir({"type": o[0]})
 			verifie(ui.vue.type == o[0], "menu " + o[1])
 			await verifier_ecran("%s, niveau %d" % [o[1], niveau])
 			ui.fermer()
@@ -206,10 +278,9 @@ func _partie(f: Vector2i) -> void:
 		for cle in Donnees.SALLES:
 			ui.ouvrir({"type": "salle", "cle": cle})
 			await verifier_ecran("%s, niveau %d" % [cle, niveau])
-			if Partie.ouverte(cle):
-				for i in Donnees.SALLES[cle].places.size():
-					ui.ouvrir({"type": "salle", "cle": cle, "id": "%s:%d" % [cle, i]}, false)
-					await verifier_ecran("%s:%d (%s), niveau %d" % [cle, i, Partie.place("%s:%d" % [cle, i])[0], niveau])
+			for i in Donnees.SALLES[cle].places.size():
+				ui.ouvrir({"type": "salle", "cle": cle, "id": "%s:%d" % [cle, i]}, false)
+				await verifier_ecran("%s:%d (%s), niveau %d" % [cle, i, Partie.place("%s:%d" % [cle, i])[0], niveau])
 		ui.ouvrir({"type": "employe", "id": Partie.d.equipe[0].id, "retour": {"type": "personnel"}})
 		await verifier_ecran("employé")
 	# Former, licencier, réparer
@@ -254,5 +325,5 @@ func _partie(f: Vector2i) -> void:
 	await appuyer("Nouvelle partie")
 	await verifier_ecran("nouvelle partie")
 	await appuyer("Tout effacer")
-	verifie(Partie.d.jour == 1 and Partie.d.equipe.size() == 5 and ui.vue.is_empty(), "nouvelle partie")
+	verifie(Partie.d.jour == 1 and Partie.d.equipe.is_empty() and ui.vue.is_empty() and ui._voile.visible, "nouvelle partie")
 	await attendre(20)
