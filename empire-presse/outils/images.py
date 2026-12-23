@@ -55,6 +55,12 @@ def carreaux(a, b, nb, joint, k=.0):
     e = 1.6 / N * nb; m = ((X * nb) % 1 < e * 1.0) | ((Y * nb) % 1 < e * 1.0); c[m] = H(joint); return c
 
 
+def paves(a, joint):
+    """Pavés de rue, en quinconce."""
+    nb = 16; j = np.floor(Y * nb).astype(int); x = (X * nb / 1.0 + (j % 2) * .5) % nb; i = np.floor(x).astype(int); v = rng.uniform(-11, 9, (nb, nb))[j, i][:, :, None]; c = H(a) + v + bruit((1, 1), 40) * 2; u, w = x % 1, (Y * nb) % 1
+    c[(u < .10) | (w < .10)] = H(joint); return c
+
+
 def moquette(a, b):
     c = H(a) + bruit((1, 1), 70) * 5 + bruit((1, 1), 5) * 2; m = ((np.floor(X * 2) + np.floor(Y * 2)) % 2 == 0); c[m] += H(b) - H(a); return c
 
@@ -64,7 +70,8 @@ SOLS = {
     "marbre": lambda: carreaux("f1ede4", "e9e2d4", 2, "cfc6b4"), "carrelage": lambda: carreaux("eef1f3", "e4e9ed", 4, "c6ced6"), "damier": lambda: carreaux("f0e4cf", "d98c5a", 4, "c9b79a"), "technique": lambda: carreaux("b9c2d0", "b1bbca", 4, "919cae"),
     "moquette_bleue": lambda: moquette("3d5b8f", "385485"), "moquette_grise": lambda: moquette("8b95a8", "838da0"), "moquette_rouge": lambda: moquette("a5524a", "9b4b44"), "studio": lambda: H("4a5468") + bruit((1, 1), 60) * 2.5 + bruit((1, 1), 4) * 2,
     "beton": lambda: H("b4b2ab") + bruit((1, 1), 40) * 3 + bruit((1, 1), 3) * 4, "couloir": lambda: carreaux("e6dcc6", "ddd1b8", 2, "c4b697"),
-    "goudron": lambda: H("666a72") + bruit((1, 1), 90) * 6 + bruit((1, 1), 4) * 3, "trottoir": lambda: carreaux("d6cbb6", "cfc4ae", 4, "b5a98f"), "herbe": lambda: H("86a94e") + bruit((1, 1), 60) * 7 + bruit((1, 1), 5) * 6 * np.array([1, .8, .5]), "terre": lambda: H("c98f5c") + bruit((1, 1), 60) * 5 + bruit((1, 1), 4) * 6,
+    "goudron": lambda: H("666a72") + bruit((1, 1), 90) * 6 + bruit((1, 1), 4) * 3, "trottoir": lambda: carreaux("d6cbb6", "cfc4ae", 4, "b5a98f"),
+    "paves": lambda: paves("a9a79f", "8f8d86"), "gazon": lambda: H("7ea650") + bruit((1, 1), 60) * 7 + bruit((1, 1), 5) * 5 * np.array([1, .8, .5]),
 }
 
 

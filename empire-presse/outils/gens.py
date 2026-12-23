@@ -91,8 +91,22 @@ class Piece:
         R = np.eye(3) if R is None else R
         return s.surface(lambda u, v: v3(*c) + R @ (v3(*r) * v3(math.cos(2 * math.pi * u) * math.sin(math.pi * v), -math.cos(math.pi * v), math.sin(2 * math.pi * u) * math.sin(math.pi * v))), nu, nv, w, ombre)
 
+    def dehors(s, p, f):
+        """Chaque morceau fermé montre bien ses faces vers l'extérieur (sinon on verrait l'intérieur du corps)."""
+        _, u = np.unique(np.round(p, 5), axis=0, return_inverse=True); u = u.reshape(-1); par = list(range(u.max() + 1))
+        def r(x):
+            while par[x] != x: par[x] = par[par[x]]; x = par[x]
+            return x
+        for a, b, c in u[f]: par[r(a)] = r(b); par[r(b)] = r(c)
+        g = np.array([r(x) for x in u[f[:, 0]]]); f = f.copy()
+        for k in set(g):
+            i = np.where(g == k)[0]; T = p[f[i]]; T = T - T.reshape(-1, 3).mean(0); vol = (T[:, 0] * np.cross(T[:, 1], T[:, 2])).sum() / 6
+            taille = np.ptp(T.reshape(-1, 3), axis=0).max() ** 3
+            if vol < -1e-3 * taille: f[i] = f[i][:, ::-1]
+        return f
+
     def fini(s):
-        p = np.array(s.p); f = np.array(s.f)
+        p = np.array(s.p); f = s.dehors(p, np.array(s.f))
         n = np.cross(p[f[:, 1]] - p[f[:, 0]], p[f[:, 2]] - p[f[:, 0]])
         # Godot dessine les faces dans le sens des aiguilles d'une montre : on les retourne si besoin à la fin
         N_ = np.zeros_like(p)
@@ -546,11 +560,33 @@ def clips():
     def parle(t):
         return pose({"dos": (1, 0, -1 * S(t)), "buste": (1, 6 * S(t), 0), "cou": (0, -3 * S(t), 0), "tete": (3 * S(t, 3), 8 * S(t, 1, .2), 2 * S(t, 2)), "brasG": (4, 0, 8), "avantG": (-22 - 6 * S(t, 2), 0, 0)}, (.012 * S(t), -.012, 0), (0, 3 * S(t), 0),
                     {"D": ((-.20 - .05 * S(t, 2, .4), 1.13 + .09 * S(t, 2, .6), .32 + .04 * S(t, 3)), (-.8, -1, -.5))}, pdeb, paume={"D": (-15, 0, -40)})
-    def filme(t):
-        a = 10 * S(t)
-        p = lambda x, y, z: tuple(rot(0, a, 0) @ v3(x, y, z))
-        return pose({"dos": (6, a * .3, 0), "buste": (6, a * .3, 0), "cou": (4, a * .2, 0), "tete": (4, a * .2, 0)}, (0, -.02, -.02), (0, 0, 0),
-                    {"G": (p(.17, 1.26 + .01 * S(t, 2), .40), (.9, -.9, -.2)), "D": (p(-.17, 1.30, .40), (-.9, -.9, -.2))}, {"G": ((.13, CHEVILLE, .10), 0), "D": ((-.13, CHEVILLE, -.12), 0)}, paume={"G": (-15, 0, 0), "D": (-15, 0, 0)})
+    def cle(t, l):
+        """Passe en douceur d'une position à la suivante : l = [(moment, position)], en boucle."""
+        l = l + [(1.0, l[0][1])]
+        for (t0, a), (t1, b) in zip(l, l[1:]):
+            if t <= t1: k = (t - t0) / (t1 - t0); k = k * k * (3 - 2 * k); return v3(*a) * (1 - k) + v3(*b) * k
+        return v3(*l[0][1])
+    def filme(t):         # derrière la caméra ; de temps en temps, un signe de la main au journaliste
+        g = cle(t, [(0, (.17, 1.26, .40)), (.42, (.17, 1.26, .40)), (.50, (.34, 1.62, .30)), (.58, (.44, 1.66, .26)), (.66, (.32, 1.68, .32)), (.74, (.42, 1.62, .30)), (.84, (.17, 1.26, .40))])
+        haut = max(0, min(1, (g[1] - 1.26) / .36)); q = 2.5 * S(t)
+        return pose({"dos": (6 - 3 * haut, q, 0), "buste": (6 - 3 * haut, q + 5 * haut, 0), "cou": (4 - 6 * haut, 0, 0), "tete": (4 - 6 * haut + 2 * S(t, 2), 6 * haut, 0)}, (.01 * S(t), -.02, -.02), (0, 0, 0),
+                    {"G": (tuple(g), (.9, -.9, -.2)), "D": ((-.17, 1.30 + .01 * S(t, 2), .40), (-.9, -.9, -.2))}, {"G": ((.13, CHEVILLE, .10), 0), "D": ((-.13, CHEVILLE, -.12), 0)}, paume={"G": (-15 - 45 * haut, 0, 20 * haut), "D": (-15, 0, 0)})
+    def presente(t):      # le journaliste à l'antenne : il parle avec les mains et montre les images derrière lui
+        g = cle(t, [(0, (.05, .83, .38)), (.10, (.29, .97, .36)), (.18, (.20, .90, .40)), (.26, (.09, .82, .37)), (.42, (.12, .84, .37)), (.50, (.56, 1.20, -.02)), (.58, (.60, 1.28, -.06)), (.64, (.55, 1.16, .0)), (.74, (.28, 1.00, .34)), (.82, (.18, .90, .40)), (.90, (.31, .98, .33))])
+        d = cle(t, [(0, (-.05, .83, .38)), (.10, (-.29, .97, .36)), (.18, (-.20, .90, .40)), (.26, (-.24, 1.14, .30)), (.32, (-.16, .96, .42)), (.37, (-.23, 1.13, .31)), (.42, (-.13, .90, .41)), (.50, (-.09, .82, .37)), (.64, (-.09, .82, .37)), (.74, (-.28, 1.00, .34)), (.82, (-.18, .90, .40)), (.90, (-.31, .98, .33))])
+        m = float(cle(t, [(0, (0, 0, 0)), (.42, (0, 0, 0)), (.50, (1, 0, 0)), (.64, (1, 0, 0)), (.72, (0, 0, 0))])[0])
+        return pose({"dos": (3, 8 * m, 1.2 * S(t)), "buste": (2, 16 * m + 3 * S(t, 2), 0), "cou": (0, 24 * m, 0), "tete": (3 * S(t, 5) - 4 * m, 32 * m + 6 * S(t, 1, .2) * (1 - m), 2 * S(t, 3))}, (0, ASSISE, 0), (0, 0, 0),
+                    {"G": (tuple(g), (.9, -.8, -.5)), "D": (tuple(d), (-.9, -.8, -.5))}, assis_pieds(), paume={"G": (-5, 0, 35), "D": (-10, 0, -35)})
+    def ecoute(t):        # un invité qui écoute et approuve de la tête
+        return pose({"dos": (4, 0, .8 * S(t)), "buste": (2, 5 * S(t), 0), "cou": (2, 10 * S(t), 0), "tete": (4 + 5 * max(0, S(t, 3)) * (t > .5), 12 * S(t), 0)}, (0, ASSISE, 0), (0, 0, 0),
+                    {"G": ((.06, .83 + .01 * S(t, 2), .37), (.9, -.8, -.5)), "D": ((-.06, .83, .37), (-.9, -.8, -.5))}, assis_pieds(), paume={"G": (15, 0, 10), "D": (15, 0, -10)})
+    def applaudit(t):
+        e = .025 + .10 * abs(math.sin(2 * math.pi * t)); y = .98 + .01 * S(t)
+        return pose({"dos": (3, 0, 1.5 * S(t)), "buste": (2, 0, 0), "cou": (-2, 0, 0), "tete": (-3 + 2 * S(t), 5 * S(t), 0)}, (0, ASSISE, 0), (0, 0, 0), {"G": ((e, y, .32), (.9, -.8, -.4)), "D": ((-e, y, .32), (-.9, -.8, -.4))}, assis_pieds(), paume={"G": (-20, 0, 60), "D": (-20, 0, -60)})
+    def donne(t):         # le reporter tend ses feuilles à l'imprimeur
+        k = .5 - .5 * math.cos(2 * math.pi * t); z = .30 + .17 * k; y = 1.08 - .02 * k
+        return pose({"dos": (2 + 8 * k, 0, 0), "buste": (2 + 4 * k, 0, 0), "cou": (2, 0, 0), "tete": (3 + 5 * k, 4 * S(t), 0)}, (0, -.012, 0), (0, 0, 0), {"G": ((.155, y - .05, z - .04), (.8, -1, -.3)), "D": ((-.155, y - .05, z - .04), (-.8, -1, -.3))}, pdeb,
+                    {"dossier": ("", np.eye(3), (0, y, z))}, {"G": (-10, 0, 0), "D": (-10, 0, 0)})
     def menage(t):
         z, x = .34 + .16 * S(t), .10 * S(t, 1, .25)
         bas_ = v3(x, 0, z + .22); haut_ = v3(-.02, 1.20, .20); ax = unit(haut_ - bas_)
@@ -587,7 +623,7 @@ def clips():
         a = 6 * S(t); p = lambda x, y, z: tuple(rot(0, a, 0) @ v3(x, y, z))
         return pose({"dos": (2, a * .5, 0), "buste": (0, a * .5, 0), "tete": (2, 0, -5)}, (0, -.015, 0), (0, 0, 0), {"D": (p(-.17, 1.44, .30), (-.9, -.8, -.2)), "G": (p(.0, 1.46, .36), (.9, -.8, -.1))}, {"G": ((.13, CHEVILLE, .10), 0), "D": ((-.13, CHEVILLE, -.10), 0)}, {"camera": ("", rot(0, a, 0), p(-.165, 1.61, .12))}, {"D": (-20, 0, 0), "G": (-20, 0, 0)})
     L = [("debout", debout, 24, 5.0), ("marche", marche, 24, 1.0), ("porte", lambda t: marche(t, True, .85), 24, 1.0), ("assis", assis, 20, 6.0), ("tape", tape, 48, 5.0), ("parle_assis", parle_assis, 48, 5.0), ("parle", parle, 48, 5.0),
-         ("filme", filme, 24, 6.0), ("menage", menage, 20, 1.9), ("boit", boit, 40, 6.0), ("boit_assis", boit_assis, 40, 6.5), ("console", console, 48, 5.0), ("lit", lit, 24, 5.0), ("micro", micro, 48, 5.0), ("charge", charge, 28, 3.2), ("reporter", reporter, 24, 6.0)]
+         ("filme", filme, 72, 9.0), ("presente", presente, 120, 13.0), ("ecoute", ecoute, 40, 6.0), ("applaudit", applaudit, 12, .5), ("donne", donne, 32, 2.6), ("menage", menage, 20, 1.9), ("boit", boit, 40, 6.0), ("boit_assis", boit_assis, 40, 6.5), ("console", console, 48, 5.0), ("lit", lit, 24, 5.0), ("micro", micro, 48, 5.0), ("charge", charge, 28, 3.2), ("reporter", reporter, 24, 6.0)]
     return L
 
 

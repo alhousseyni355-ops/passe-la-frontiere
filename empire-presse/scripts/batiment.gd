@@ -1,17 +1,16 @@
 class_name Batiment
 extends Node3D
-## L'immeuble : sols, murs, portes qui s'ouvrent, toits des salles fermées, et la carte des obstacles.
+## L'immeuble : sols, murs, portes qui s'ouvrent, et la carte des obstacles.
 
-const L := 47                   # largeur et profondeur de l'immeuble, en mètres
+const L := 65                   # largeur et profondeur de l'immeuble, en mètres
 const P := 45
 const HAUT := 1.5               # hauteur des murs
-const MURS := {"accueil": "f1e2c4", "redaction": "f3ead8", "studio": "3f5688", "regie": "46506a", "technique": "cdd6e2", "montage": "566c99", "reunion": "e9d6bd", "pause": "f6d9b4", "archives": "e6e0cf", "stockage": "d6d3c9", "imprimerie": "dcd8cc", "couloir": "f4ecdb", "": "efe0c2"}
+const MURS := {"accueil": "f1e2c4", "redaction": "f3ead8", "studio": "3f5688", "emissions": "4c3a80", "regie": "46506a", "technique": "cdd6e2", "montage": "566c99", "reunion": "e9d6bd", "pause": "f6d9b4", "archives": "e6e0cf", "stockage": "d6d3c9", "imprimerie": "dcd8cc", "couloir": "f4ecdb", "": "efe0c2"}
 # Portes en plus de celle de chaque salle : [x, z, sens du mur, largeur, genre]
 const PORTES := [[14.5, 45.0, "z", 2.9, "vitree"], [43.5, 31.0, "z", 1.5, "bois"]]
 
 var obstacles: Array[Rect2] = []     # murs
 var portes := []                     # {n: [battants], p: position, sens, ouvert}
-var toits := {}                      # salle fermée -> noeud
 var matieres := {}                   # salle -> matière du sol
 var _cases := {}
 
@@ -21,13 +20,11 @@ static func salle_en(x: float, z: float) -> String:
 	for cle in Donnees.SALLES:
 		if (Donnees.SALLES[cle].zone as Rect2).has_point(Vector2(x, z)):
 			return cle
-	if x >= 0 and z >= 0 and ((x < L and z < 31) or (x < 33 and z < P)):
-		return "couloir"
-	return ""
+	return "couloir" if dedans(x, z) and z < P else ""
 
 
 static func dedans(x: float, z: float) -> bool:
-	return x >= 0 and z >= 0 and ((x < L and z < 31) or (x < 33 and z < P + 0.15))
+	return x >= 0 and z >= 0 and ((x < 47 and z < 31) or (x < L and z < 14) or (x < 33 and z < P + 0.15))
 
 
 func construire() -> void:
@@ -52,7 +49,7 @@ func _sols() -> void:
 	for cle in Donnees.SALLES:
 		if cle != "parking":
 			_sol(cle, Donnees.SALLES[cle].zone, Donnees.SALLES[cle].sol)
-	for z in [Rect2(0, 9, 33, 3), Rect2(30, 12, 3, 12), Rect2(0, 24, 33, 3), Rect2(13, 27, 3, 18)]:
+	for z in [Rect2(0, 9, 33, 3), Rect2(30, 12, 3, 12), Rect2(0, 24, 33, 3), Rect2(13, 27, 3, 18), Rect2(33, 11, 14, 3)]:
 		_sol("couloir", z, "couloir")
 
 
@@ -168,8 +165,8 @@ func _portes() -> void:
 ## Tapis, cadres, horloges : ce qui rend les pièces vivantes (rien à acheter, rien à contourner).
 func _decor() -> void:
 	var m := Maquette.new()
-	for t in [["accueil", 9.3, 4.5, 5.4, 4.0, "c9d7ee", "8ea6d0"], ["redaction", 3.7, 5.0, 4.0, 4.4, "8fa3c8", "6f86b3"], ["redaction", 9.0, 5.0, 4.0, 4.4, "8fa3c8", "6f86b3"], ["redaction", 3.7, 10.6, 4.0, 4.4, "8fa3c8", "6f86b3"], ["redaction", 9.0, 10.6, 4.0, 4.4, "8fa3c8", "6f86b3"],
-			["redaction", 9.6, 17.0, 5.0, 4.0, "b5583a", "8d3f28"], ["pause", 9.45, 1.6, 4.2, 2.6, "2f8f86", "23706a"], ["reunion", 6.6, 3.8, 8.2, 4.6, "3a5488", "2a3f6b"], ["archives", 3.7, 4.5, 6.0, 3.0, "d98b5f", "b86a40"], ["studio", 16.4, 1.7, 5.2, 3.0, "4a5f92", "ff7a1a"]]:
+	for t in [["accueil", 9.3, 4.5, 5.4, 4.0, "c9d7ee", "8ea6d0"], ["redaction", 3.7, 3.9, 4.0, 4.2, "8fa3c8", "6f86b3"], ["redaction", 9.0, 3.9, 4.0, 4.2, "8fa3c8", "6f86b3"], ["redaction", 3.7, 9.1, 4.0, 4.2, "8fa3c8", "6f86b3"], ["redaction", 9.0, 9.1, 4.0, 4.2, "8fa3c8", "6f86b3"],
+			["redaction", 9.6, 14.6, 5.0, 3.4, "b5583a", "8d3f28"], ["pause", 9.45, 1.6, 4.2, 2.6, "2f8f86", "23706a"], ["reunion", 6.6, 3.8, 8.2, 4.6, "3a5488", "2a3f6b"], ["archives", 3.7, 4.5, 6.0, 3.0, "d98b5f", "b86a40"], ["studio", 16.4, 1.7, 5.2, 3.0, "4a5f92", "ff7a1a"]]:
 		var z: Rect2 = Donnees.SALLES[t[0]].zone
 		m.boite(Vector3(z.position.x + t[1], 0.006, z.position.y + t[2]), Vector3(t[3], 0.008, t[4]), Color(t[6]), 0.0, 1.0)
 		m.boite(Vector3(z.position.x + t[1], 0.012, z.position.y + t[2]), Vector3(t[3] - 0.3, 0.008, t[4] - 0.3), Color(t[5]), 0.0, 1.0)
@@ -185,17 +182,19 @@ func _decor() -> void:
 		for k in 2:
 			m.boite(o + Vector3(0.035, -0.10 - k * 0.12, -0.08 * k), Vector3(0.04, 0.05, q[2] - 0.5 - 0.16 * k), Color(q[3]).lerp(Color(q[4]), 0.5), 0.0, 1.0)
 	# Couloir du haut : les plus belles unes
-	for x in [2.6, 5.4, 8.2, 11.0, 18.6, 21.4, 24.2]:
-		m.boite(Vector3(x, 0.92, 9.13), Vector3(0.95, 0.9, 0.05), Color("2b3a5a"), 0.0, 1.0)
-		m.boite(Vector3(x, 0.92, 9.15), Vector3(0.83, 0.78, 0.05), Color("f6f3ea"), 0.0, 1.0)
-		m.boite(Vector3(x, 1.18, 9.17), Vector3(0.65, 0.14, 0.04), Color("d7263d"), 0.0, 1.0)
-		m.boite(Vector3(x - 0.15, 0.92, 9.17), Vector3(0.35, 0.28, 0.04), Color("5e93bd"), 0.0, 1.0)
-		m.boite(Vector3(x + 0.2, 0.92, 9.17), Vector3(0.22, 0.28, 0.04), Color("b9bec9"), 0.0, 1.0)
-		m.boite(Vector3(x, 0.66, 9.17), Vector3(0.65, 0.1, 0.04), Color("b9bec9"), 0.0, 1.0)
+	for q in [[2.6, 9.0], [5.4, 9.0], [8.2, 9.0], [11.0, 9.0], [18.6, 9.0], [21.4, 9.0], [24.2, 9.0], [35.6, 11.0], [38.6, 11.0], [41.6, 11.0], [44.6, 11.0]]:
+		var x: float = q[0]
+		var z: float = q[1]
+		m.boite(Vector3(x, 0.92, z + 0.13), Vector3(0.95, 0.9, 0.05), Color("2b3a5a"), 0.0, 1.0)
+		m.boite(Vector3(x, 0.92, z + 0.15), Vector3(0.83, 0.78, 0.05), Color("f6f3ea"), 0.0, 1.0)
+		m.boite(Vector3(x, 1.18, z + 0.17), Vector3(0.65, 0.14, 0.04), Color("d7263d"), 0.0, 1.0)
+		m.boite(Vector3(x - 0.15, 0.92, z + 0.17), Vector3(0.35, 0.28, 0.04), Color("5e93bd"), 0.0, 1.0)
+		m.boite(Vector3(x + 0.2, 0.92, z + 0.17), Vector3(0.22, 0.28, 0.04), Color("b9bec9"), 0.0, 1.0)
+		m.boite(Vector3(x, 0.66, z + 0.17), Vector3(0.65, 0.1, 0.04), Color("b9bec9"), 0.0, 1.0)
 	# Rédaction : trois horloges, l'heure de trois villes
 	var couche := Basis(Vector3.FORWARD, PI / 2)
 	for i in 3:
-		var o := Vector3(33.1, 0.95, 13.4 + i * 1.5)
+		var o := Vector3(33.1, 0.95, 16.2 + i * 1.5)
 		m.cylindre(o, 0.42, 0.42, 0.07, Color("1f3a6d"), 22, couche)
 		m.cylindre(o + Vector3(0.02, 0, 0), 0.35, 0.35, 0.07, Color("fbfaf6"), 22, couche)
 		for a in [[0.24, 0.05, i * 1.3 + 0.4], [0.16, 0.06, i * 2.1 + 2.0]]:
@@ -206,11 +205,12 @@ func _decor() -> void:
 	var mat := Objets.matiere()
 	matieres.couloir.append(mat)
 	m.poser(self, mat, false)
-	# Le nom de la chaîne dans le studio
-	var l := Quartier.texte("EMPIRE PRESSE", 150, Color("ff9a4d"), 0.0068)
-	l.position = Vector3(0.14, 0.85, 19.4)
-	l.rotation.y = PI / 2
-	add_child(l)
+	# Le nom de la chaîne dans les studios
+	for q in [["EMPIRE PRESSE", Color("ff9a4d"), Vector3(0.14, 0.85, 19.4)], ["LES ÉMISSIONS", Color("d8b8ff"), Vector3(47.14, 0.85, 7.0)]]:
+		var l := Quartier.texte(q[0], 150, q[1], 0.0068)
+		l.position = q[2]
+		l.rotation.y = PI / 2
+		add_child(l)
 
 
 ## Ouvre les portes devant les gens.
@@ -226,39 +226,3 @@ func animer(gens: Array, delta: float) -> void:
 		p.ouvert = lerpf(p.ouvert, veut, 1.0 - exp(-delta * 7.0))
 		for b in p.b:
 			b[0].rotation.y = -b[1] * p.ouvert * deg_to_rad(96.0)
-
-
-## Une salle pas encore achetée est couverte d'un toit plat avec un cadenas.
-func fermer(cle: String) -> void:
-	if toits.has(cle) or cle == "parking":
-		return
-	var z: Rect2 = Donnees.SALLES[cle].zone
-	var n := Node3D.new()
-	n.position = Vector3(z.get_center().x, HAUT, z.get_center().y)
-	add_child(n)
-	var m := Maquette.new()
-	m.boite(Vector3(0, 0.05, 0), Vector3(z.size.x - 0.02, 0.1, z.size.y - 0.02), Color("93a3bf"), 0.0, 0.8)
-	for i in int(z.size.x / 2.0):
-		m.boite(Vector3(-z.size.x / 2.0 + 1.0 + i * 2.0, 0.105, 0), Vector3(0.07, 0.02, z.size.y - 0.5), Color("8292b0"))
-	for s in [-1, 1]:
-		m.boite(Vector3(0, 0.12, s * (z.size.y / 2.0 - 0.12)), Vector3(z.size.x, 0.14, 0.22), Color("b3c0d6"))
-		m.boite(Vector3(s * (z.size.x / 2.0 - 0.12), 0.12, 0), Vector3(0.22, 0.14, z.size.y), Color("b3c0d6"))
-	var mat := Objets.matiere()
-	m.poser(n, mat)
-	Objets.poser("fixe_cadenas", n, mat, Vector3(0, 0.1, 0), 45.0, true, 1.5)
-	Objets.poser("fixe_climatiseur", n, mat, Vector3(-z.size.x * 0.32, 0.1, -z.size.y * 0.28), 0.0)
-	toits[cle] = n
-
-
-func ouvrir(cle: String, vite := false) -> void:
-	if not toits.has(cle):
-		return
-	var n: Node3D = toits[cle]
-	toits.erase(cle)
-	if vite:
-		n.queue_free()
-		return
-	var t := create_tween()
-	t.tween_property(n, "position:y", HAUT + 5.0, 0.7).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
-	t.parallel().tween_property(n, "scale", Vector3.ONE * 0.05, 0.7).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-	t.tween_callback(n.queue_free)

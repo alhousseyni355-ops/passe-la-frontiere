@@ -126,7 +126,7 @@ func _partie(f: Vector2i) -> void:
 	var c: Vector2 = Donnees.SALLES.redaction.zone.get_center()
 	await toucher(ui.camera.unproject_position(Vector3(c.x, 0.4, c.y)))
 	verifie(ui.vue.get("cle", "") == "redaction", "toucher la Rédaction ouvre sa fiche (%s)" % ui.vue)
-	verifie(Partie.place(ui.vue.id)[0] == "bureau_j" and Partie.niveau(ui.vue.id) == 0, "le guide choisit un bureau libre")
+	verifie(Partie.place(ui.vue.id)[0] == "bureau_r" and Partie.niveau(ui.vue.id) == 0, "le guide choisit un bureau libre")
 	verifie(ui.monde._fantomes.has(ui.vue.id), "aperçu vert visible")
 	await verifier_ecran("fiche de la Rédaction")
 	var avant: float = Partie.d.argent

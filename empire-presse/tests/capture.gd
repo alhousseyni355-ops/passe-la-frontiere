@@ -14,6 +14,8 @@ func _ready() -> void:
 	var jours := int(float(a[0]) / 24.0)          # 57 = 9h, deux jours plus tard
 	while Partie.d.jour <= jours or Partie.d.minute < int(fmod(float(a[0]), 24.0) * 60):
 		Partie.avancer()
+		if niveau > 0 and Partie.d.minute % 20 == 0 and Partie.reporters_libres().size() > 0:
+			Partie.envoyer([Partie.reporters_libres()[0].id])
 	var p = load("res://scenes/Principal.tscn").instantiate()
 	add_child(p)
 	var ui = p.get_node("Interface")
@@ -55,14 +57,12 @@ static func preparer(niveau: int) -> void:
 	Partie.d.argent = 25000000.0
 	Partie.d.tuto = 9
 	for cle in Donnees.SALLES:
-		Partie.d.salles[cle] = true
 		for i in Donnees.SALLES[cle].places.size():
 			Partie.d.meubles["%s:%d" % [cle, i]] = niveau
 	for cle in Donnees.SALLES:
 		for id in Partie.postes_libres(cle):
 			Partie._ajouter_employe(Partie._profil(Partie.metier_de(id), 1 + Partie._al.randi() % 5), id)
 	for e in Partie.d.equipe:
-		e.etat = "poste"
-		if e.metier == "journaliste":
-			e.fin = Partie.temps() + 40 + Partie._al.randi_range(0, 60)
+		e.etat = "maison" if e.metier == "reporter" else "poste"
+	Partie.d.grille = ["education", "culture", "debat", "sport", "debat"]
 	Partie._calculer()

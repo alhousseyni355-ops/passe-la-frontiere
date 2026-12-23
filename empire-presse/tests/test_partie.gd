@@ -20,7 +20,7 @@ func _ready() -> void:
 	var a := OS.get_cmdline_user_args()
 	for style in (["passif", "joueur"] if a.is_empty() else a):
 		for g in (0 if style == "rien" else 2):
-			_jouer(style, g + 1, 30 if style == "joueur" else 12)
+			_jouer(style, g + 1, 16 if style == "joueur" else 8)
 	print("RÈGLES : ", "tout est bon" if erreurs == 0 else "%d erreur(s)" % erreurs)
 	get_tree().quit(1 if erreurs else 0)
 
@@ -55,11 +55,31 @@ func _plan() -> void:
 		verifie(b == "" or Donnees.MEUBLES.has(b.get_slice(":", 0)), "émission : besoin inconnu " + b)
 
 
+## Le guide du début, fait par un joueur qui suit la main.
+func _guide() -> void:
+	for id in ["studio:0", "studio:1"]:
+		verifie(Partie.construire(id), "guide : construire " + id)
+	verifie(Partie.embaucher("journaliste", 0, "studio:0") and Partie.embaucher("cameraman", 0, "studio:1"), "guide : recruter au studio")
+	verifie(Partie.construire("redaction:0") and Partie.embaucher("reporter", 0, "redaction:0"), "guide : recruter un reporter")
+	verifie(Partie.guide_bloque() and Partie.rythme() == 0.0, "l'horloge attend la fin du guide")
+	verifie(Partie.envoyer([Partie.reporters_libres()[0].id]), "guide : envoyer le reporter")
+	verifie(not Partie.guide_bloque() and Partie.rythme() == 1.0, "ensuite, une minute dure une seconde")
+
+
+func _jusqu_a(h: float) -> void:
+	while Partie.d.minute != int(h * 60.0):
+		Partie.avancer()
+
+
 func _regles() -> void:
 	Partie.nouvelle_partie(1)
 	var d: Dictionary = Partie.d
-	verifie(d.equipe.size() == 5, "5 personnes au départ")
-	verifie(Partie.postes_libres("redaction").is_empty(), "aucun poste libre au départ")
+	verifie(d.equipe.is_empty() and Partie.niveau("studio:0") == 0, "le studio et l'équipe sont vides au départ")
+	for cle in Donnees.SALLES:
+		if cle not in ["studio", "redaction"]:
+			verifie(d.meubles.keys().any(func(id): return id.begins_with(cle + ":")), "%s : un meuble au départ" % cle)
+	verifie(not Partie.jt_possible(), "pas de journal sans table ni journaliste")
+	_guide()
 	# Construire
 	d.tuto = 9
 	var argent: float = d.argent
@@ -69,15 +89,14 @@ func _regles() -> void:
 	verifie(Partie.postes_libres("redaction") == ["redaction:1"], "un poste à pourvoir")
 	verifie(Partie.construire("redaction:1") and Partie.niveau("redaction:1") == 2, "améliorer au niveau 2")
 	d.argent = 1e9
-	verifie(not Partie.ouvrir_salle("imprimerie"), "l'imprimerie demande un rang")
 	Partie.construire("redaction:1")
 	verifie(Partie.niveau("redaction:1") == 2, "le niveau 3 demande un rang")
 	d.rep = 80.0
 	verifie(Partie.construire("redaction:1") and Partie.construire("redaction:1") and not Partie.construire("redaction:1"), "niveau 4 au maximum")
 	# Recruter, former, licencier
-	verifie(Partie.candidats("journaliste").size() == 3, "3 candidats")
-	verifie(Partie.embaucher("journaliste", 1, "redaction:1"), "recruter")
-	verifie(not Partie.embaucher("journaliste", 1, "redaction:1"), "pas deux personnes sur un bureau")
+	verifie(Partie.candidats("reporter").size() == 3, "3 candidats")
+	verifie(Partie.embaucher("reporter", 1, "redaction:1"), "recruter")
+	verifie(not Partie.embaucher("reporter", 1, "redaction:1"), "pas deux personnes sur un bureau")
 	var e: Dictionary = d.equipe.back()
 	var talent: float = e.talent
 	verifie(Partie.former(e.id) and e.talent > talent, "former")
@@ -87,47 +106,89 @@ func _regles() -> void:
 	# Une journée complète
 	Partie.nouvelle_partie(2)
 	d = Partie.d
-	while d.minute < 9 * 60 + 31:
-		Partie.avancer()
-	verifie(Partie.programme(d.minute).genre == "jt", "le journal de 9h30")
-	verifie(d.sujet >= 0, "un sujet du jour est choisi à 8h30")
-	while d.minute < 22 * 60:
-		Partie.avancer()
+	_guide()
+	var j: Dictionary = d.equipe[0]
+	var c: Dictionary = d.equipe[1]
+	var r: Dictionary = d.equipe[2]
+	verifie(j.etat == "pause" and c.etat == "pause", "le matin, journaliste et caméraman sont en salle de pause")
+	verifie(r.etat == "terrain", "le reporter est sur le terrain")
+	argent = d.argent
+	_jusqu_a(8.9)
+	verifie(d.argent == argent, "l'argent ne bouge pas pendant l'heure")
+	_jusqu_a(9.0)
+	verifie(d.argent != argent and d.recettes.has("Publicité") and d.depenses.has("Salaires"), "à 9h, l'heure est comptée")
+	_jusqu_a(9.45)
+	verifie(j.etat == "poste" and c.etat == "poste", "avant le journal, ils vont au studio")
+	_jusqu_a(9.5)
+	verifie(Partie.programme(d.minute).genre == "jt" and d.sujet >= 0, "le journal de 9h30")
+	_jusqu_a(11.4)
+	verifie(Partie.programme(d.minute).genre == "jt", "à 11h24, le journal dure encore")
+	verifie(r.etat == "maison" and d.reportages.size() == 1, "le reporter a donné son reportage, puis il est parti")
+	_jusqu_a(11.6)
+	verifie(Partie.programme(d.minute).genre != "jt", "le journal dure 2 heures")
+	verifie(Partie.programme(19 * 60).genre == "jt" and Partie.programme(20 * 60 + 59).genre == "jt" and Partie.programme(21 * 60).genre != "jt", "le journal du soir : 19h -> 21h")
+	_jusqu_a(16.0)
+	verifie(j.etat == "pause" and c.etat == "pause", "sans rien à faire, ils sont en salle de pause")
+	verifie(r.etat == "maison", "un reporter ne vient pas tout seul")
+	_jusqu_a(21.99)
 	verifie(int(d.compteurs.jt) == 3, "3 journaux dans la journée (%s)" % d.compteurs.jt)
+	var net := Partie.net_du_jour()
+	Partie.avancer()
 	verifie(d.equipe.all(func(x): return x.etat == "maison"), "tout le monde rentre à 22h")
-	verifie(d.depenses.has("Salaires") and d.depenses.has("Électricité") and d.depenses.has("Internet") and d.depenses.has("Entretien"), "les charges sont payées")
-	verifie(d.histo.size() == 1, "le bilan du jour est gardé")
+	verifie(d.histo.size() == 1 and d.histo[0].net != 0.0 and absf(d.histo[0].net - net) < 200000, "le bilan du jour est gardé")
 	print("  premier jour : +%s  -%s  record %d  réputation %.1f" % [Donnees.francs(d.histo[0].r), Donnees.francs(d.histo[0].p), d.record, d.rep])
-	_minutes(8 * 60 + 5)
-	verifie(d.jour == 2 and d.equipe.all(func(x): return x.etat != "maison"), "tout le monde revient à 6h")
+	argent = d.argent
+	for i in 300:
+		Partie.avancer()
+		verifie(d.argent == argent and Partie.net_du_jour() == 0.0 and d.audience == 0.0, "la nuit, tout est à zéro et la caisse ne baisse pas")
+	Partie.construire("studio:4")
+	verifie(Partie.net_du_jour() == 0.0, "un achat de nuit ne fait pas baisser le compteur du jour")
+	_jusqu_a(6.1)
+	verifie(d.jour == 2 and j.etat == "pause" and r.etat == "maison", "à 6h : petit déjeuner pour le studio, le reporter attend qu'on l'envoie")
 	# Jamais de défaite : la caisse vide est remise à flot
 	d.argent = -900000.0
 	_minutes(1440)
 	verifie(d.argent > 0.0, "l'aide relance la caisse")
-	# Occasions
+	# Occasions et marchés
 	d.tuto = 9
 	for g in Donnees.OCCASIONS:
-		while d.minute < 600 or d.minute > 1100:
-			Partie.avancer()
+		_jusqu_a(10.0)
 		d.occasions = []
 		d.argent = 1e7
+		r.energie = 100.0
 		Partie.proposer(g)
 		verifie(d.occasions.size() == 1 and Partie.accepter(d.occasions[0].id) and d.occasions.is_empty(), "occasion : " + g)
-	verifie(d.sponsors.size() == 1 and d.commandes.size() == 1 and d.invite != "", "sponsor, commande et invité enregistrés")
-	_minutes(400)
-	verifie(d.commandes.is_empty() and d.compteurs.commandes >= 1, "la commande est livrée et payée")
+		if g == "marche":
+			verifie(r.etat == "terrain" and d.marches.size() == 1, "marché : le reporter part")
+			Partie.proposer(g)
+			verifie(not Partie.accepter(d.occasions[0].id), "pas de deuxième marché sans reporter libre")
+			argent = d.argent
+			var prix: float = d.marches[0].montant
+			_jusqu_a(17.0)
+			verifie(d.marches.is_empty() and d.compteurs.marches == 1.0 and d.recettes.get("Marchés", 0.0) == prix, "marché : payé au retour")
+	verifie(d.sponsors.size() == 1 and d.invite != "", "sponsor et invité enregistrés")
 	# Panne et réparation
-	d.pannes["studio:1"] = Partie.temps() + 500
+	d.pannes["studio:0"] = Partie.temps() + 500
 	Partie._calculer()
 	var panne: float = Partie.s.image
-	verifie(Partie.reparer("studio:1") and Partie.s.image > panne, "réparer rend la note du studio")
-	# Grille
+	verifie(Partie.reparer("studio:0") and Partie.s.image > panne, "réparer rend la note du studio")
+	# Émissions
+	verifie(not Partie.emission_possible() and Partie.programme(1260).cle == "rediffusion", "sans équipe au studio des émissions : rediffusion")
+	Partie.construire("emissions:1")
+	verifie(Partie.embaucher("journaliste", 0, "emissions:0") and Partie.embaucher("cameraman", 0, "emissions:1"), "une équipe pour les émissions")
+	verifie(Partie.programme(1260).cle == "debat" and Partie.programme(1260).salle == "emissions", "le débat de 21h")
 	Partie.programmer(0, "variete")
 	verifie(d.grille[0] == "rediffusion", "une émission qui demande du matériel est refusée")
-	Partie.programmer(0, "debat")
-	verifie(d.grille[0] == "debat" and Partie.programme(460).nom == "Débat", "programmer une émission")
+	Partie.programmer(0, "culture")
+	verifie(d.grille[0] == "culture" and Partie.programme(460).nom == "Culture", "programmer une émission")
+	# Journal papier
+	verifie(Partie.embaucher("imprimeur", 2, "imprimerie:0"), "recruter un imprimeur")
+	_jusqu_a(22.0)
+	verifie(d.journaux > 0, "le journal papier est imprimé le soir")
+	_jusqu_a(6.0)
+	verifie(d.recettes.get("Journal papier", 0.0) > 0.0 and d.journaux == 0, "et vendu le matin")
 	# Missions
-	d.missions = [["salle:studio", 1, "x", 5000, "studio"], ["rang", 9, "y", 1, "studio"], ["rang", 9, "y", 1, "studio"]]
+	d.missions = [["equipe:reporter", 1, "x", 5000, "studio"], ["rang", 9, "y", 1, "studio"], ["rang", 9, "y", 1, "studio"]]
 	argent = d.argent
 	verifie(Partie.recuperer(0) and d.argent > argent and d.missions.size() == 3 and not Partie.recuperer(0), "mission récompensée puis remplacée")
 	verifie(Donnees.francs(1234567) == "1\u00a0234\u00a0567\u00a0F" and Donnees.nombre(-1500) == "-1\u00a0500" and Donnees.court(1250000) == "1,25 M", "écriture des montants")
@@ -135,11 +196,13 @@ func _regles() -> void:
 
 func _absence() -> void:
 	Partie.nouvelle_partie(3)
+	_guide()
 	Partie.sauvegarder()
 	var d: Dictionary = Partie.d
 	var j: int = d.jour * 1440 + d.minute
 	Partie.simuler_absence(3600 * 9)
-	verifie(Partie.temps() - j == 1440, "2 heures d'absence au plus : une journée de jeu")
+	verifie(Partie.temps() - j == int(120 * Donnees.ABSENCE_RYTHME), "2 heures d'absence au plus")
+	verifie(Partie.absence.actions.get("reportages", 0) > 1, "pendant l'absence, les reporters travaillent seuls")
 	verifie(Partie.absence.recettes > 0 and Partie.absence.depenses > 0, "recettes et dépenses pendant l'absence")
 	verifie(absf(Partie.absence.solde - (Partie.absence.recettes - Partie.absence.depenses)) < 2.0, "solde = recettes - dépenses")
 	# Horloge du téléphone reculée puis avancée : rien à gagner
@@ -161,21 +224,21 @@ func _absence() -> void:
 func _jouer(style: String, graine: int, jours: int) -> void:
 	Partie.nouvelle_partie(graine)
 	var d: Dictionary = Partie.d
+	_guide()
 	var gestes := 0
 	var suivi := []
 	while d.jour <= jours:
 		Partie.avancer()
-		if style == "joueur" and d.minute % 25 == 0 and Partie.est_ouvert():
+		if style == "joueur" and d.minute % 20 == 0 and Partie.est_ouvert():
 			gestes += 1 if _geste() else 0
-		if d.minute == 1330:
-			if d.jour in [1, 2, 3, 5, 8, 12, 16, 20, 25, 30]:
+		if d.minute == 1330 and d.jour <= jours:
+			if d.jour in [1, 2, 3, 4, 5, 7, 9, 12, 16]:
 				var h: Dictionary = d.histo.back()
-				suivi.append("j%d r%.0f net %dk caisse %dk aud %dk niv %d eq %d" % [d.jour, d.rep, h.net / 1000, d.argent / 1000, d.pic / 1000, Partie.s.niveaux, d.equipe.size()])
+				suivi.append("j%d r%.0f net %dk caisse %dk aud %dk niv %d eq %d" % [d.jour, d.rep, h.net / 1000, d.argent / 1000, h.pic / 1000, Partie.s.niveaux, d.equipe.size()])
 	print("  ", style, " ", graine, " (", gestes, " gestes)\n    ", "\n    ".join(suivi))
 	verifie(d.argent > -2000000, "la caisse ne s'effondre pas")
 	if style == "joueur":
 		verifie(Partie.rang() >= 2, "un joueur actif atteint « Chaîne reconnue »")
-		verifie(d.salles.size() == Donnees.SALLES.size(), "toutes les salles sont ouvertes (%d)" % d.salles.size())
 
 
 func _geste() -> bool:
@@ -189,26 +252,23 @@ func _geste() -> bool:
 	for id in d.pannes:
 		if Partie.reparer(id):
 			return true
-	for c in 6:
+	if Partie.envoyer(Partie.reporters_libres().map(func(x): return x.id)):
+		return true
+	for c in 5:
 		if d.grille[c] == "rediffusion":
 			for e in ["debat", "culture", "education", "economie"].slice(c % 3):
-				if d.argent > 200000 and Partie.peut_programmer(e):
+				if Partie.peut_programmer(e):
 					Partie.programmer(c, e)
 					return true
-	for cle in d.salles:
+	for cle in Donnees.SALLES:
 		for id in Partie.postes_libres(cle):
 			var m := Partie.metier_de(id)
 			if d.argent > Partie.prix_embauche(Partie.candidats(m)[1]) * 3 and Partie.embaucher(m, 1, id):
 				return true
-	# Le moins cher d'abord : salle, meuble ou amélioration
+	# Le moins cher d'abord : meuble ou amélioration
 	var mieux := ""
 	var prix := 1e12
 	for cle in Donnees.SALLES:
-		if not Partie.ouverte(cle):
-			if Partie.rang() >= Donnees.SALLES[cle].rang and Donnees.SALLES[cle].prix * 0.5 < prix:
-				mieux = cle
-				prix = Donnees.SALLES[cle].prix * 0.5
-			continue
 		for i in Donnees.SALLES[cle].places.size():
 			var id := "%s:%d" % [cle, i]
 			var p := Partie.prix_meuble(id)
@@ -217,4 +277,4 @@ func _geste() -> bool:
 				prix = p
 	if mieux == "" or d.argent < 120000:
 		return false
-	return Partie.construire(mieux) if ":" in mieux else Partie.ouvrir_salle(mieux)
+	return Partie.construire(mieux)

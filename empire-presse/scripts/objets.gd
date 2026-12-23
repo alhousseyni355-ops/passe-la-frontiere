@@ -36,12 +36,13 @@ void fragment() {
 }"""
 # Taille réelle (en mètres) d'un carreau de chaque dessin de sol
 const TAILLE_SOL := {"parquet": 2.4, "parquet_clair": 2.4, "parquet_fonce": 2.4, "marbre": 2.4, "carrelage": 2.4, "damier": 2.6, "technique": 2.4, "moquette_bleue": 2.0, "moquette_grise": 2.0, "moquette_rouge": 2.0, "studio": 4.0, "beton": 5.0, "couloir": 2.4,
-	"goudron": 6.0, "trottoir": 3.2, "herbe": 7.0, "terre": 6.0}
+	"goudron": 6.0, "trottoir": 3.2, "paves": 4.2, "gazon": 7.0}
 
 static var _o := []
 static var _mailles := {}
 static var _sols := {}
 static var _atlas: ImageTexture
+static var _images: ImageTexture
 static var _t_atlas := {}
 
 
@@ -127,6 +128,17 @@ static func matiere_sol(nom: String) -> ShaderMaterial:
 	var m := Maquette.matiere(CODE_SOL)
 	m.set_shader_parameter("dessin", _sols[nom])
 	return m
+
+
+## La grande image des reportages (4 x 3 petites images) qui passent sur les écrans.
+static func images() -> ImageTexture:
+	if _images == null:
+		var f := ouvrir("images", false)
+		var im := Image.new()
+		im.load_jpg_from_buffer(f[1])
+		im.generate_mipmaps()
+		_images = ImageTexture.create_from_image(im)
+	return _images
 
 
 ## Petite image d'un meuble pour les menus.

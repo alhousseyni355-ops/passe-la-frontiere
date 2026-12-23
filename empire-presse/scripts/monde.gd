@@ -4,8 +4,11 @@ extends Node3D
 ## il regarde Partie (les règles) et le montre. Le quartier autour est dans quartier.gd.
 
 const K := 1.2                                     # gens et meubles un peu agrandis, pour bien les voir sur un téléphone
-const PAS := 0.5                                   # taille d'une case pour trouver les chemins
-const REGION := Rect2i(-40, -6, 200, 130)          # zone où l'on peut marcher (en cases)
+const PAS := 0.25                                  # taille d'une case pour trouver les chemins
+const REGION := Rect2i(-48, -14, 348, 212)         # zone où l'on peut marcher (en cases)
+const MARGE_MUR := 0.30                            # espace gardé autour des murs et des meubles
+const MARGE_MEUBLE := 0.24
+const PASSANTS := 8
 const VISITEURS := 10
 const PUBLIC := 10
 const RUE := -0.1                                  # hauteur du sol dehors
@@ -13,9 +16,10 @@ const RUE := -0.1                                  # hauteur du sol dehors
 var gens := {}                 # id d'employé -> Personnage
 var visiteurs: Array[Personnage] = []
 var invite: Personnage
-var allure := 1.0              # vitesse de tout ce qui bouge
+var passants: Array[Personnage] = []
+var allure := 1.0              # toujours 1 dans le jeu (plus vite seulement pour les essais)
 var billets := []              # argent qui s'envole : {p, texte, t, couleur}
-var en_direct := false
+var en_direct := {"studio": false, "emissions": false}      # une émission est en train d'être filmée ici
 var batiment: Batiment
 var quartier: Quartier
 var camera: CameraJeu
@@ -38,8 +42,41 @@ var _vans := {}                # place de parking -> tween en cours
 var _soleil: DirectionalLight3D
 var _ombres: bool = Engine.get_version_info().minor >= 2 and RenderingServer.get_rendering_device() == null
 var _env: Environment
-var _projecteurs: MeshInstance3D
-var _mat_projo: ShaderMaterial
+var _projecteurs := {}         # studio -> lumières du direct
+var _ecrans := {}              # décor ou mur d'écrans -> image animée posée dessus
+var _dejeuners := {}           # table de la salle de pause -> petit déjeuner
+var _foule: Array[Personnage] = []
+
+## Les images des reportages défilent sur les écrans pendant tout l'enregistrement.
+const CODE_ECRAN := """shader_type spatial;
+render_mode unshaded, shadows_disabled;
+uniform sampler2D images : source_color, filter_linear_mipmap;
+uniform vec2 cases = vec2(1.0, 1.0);
+uniform float rapport = 1.78;
+uniform float graine = 0.0;
+vec3 photo(float n, vec2 u) {
+	n = mod(n * 5.0 + graine, 12.0);
+	vec2 c = vec2(mod(n, 4.0), floor(n / 4.0));
+	return texture(images, (c + clamp(u, vec2(0.004), vec2(0.996))) / vec2(4.0, 3.0)).rgb;
+}
+void fragment() {
+	vec2 q = UV * cases;
+	vec2 i = floor(q);
+	vec2 u = fract(q);
+	float r = rapport * cases.y / cases.x / 1.7778;
+	if (r < 1.0) { u.x = (u.x - 0.5) * r + 0.5; } else { u.y = (u.y - 0.5) / r + 0.5 + 0.5 * (1.0 - 1.0 / r); }
+	float t = TIME / 5.0 + (i.x + i.y * 2.0) * 0.37;
+	float k = floor(t);
+	float f = fract(t);
+	float n = k + i.x * 3.0 + i.y * 7.0;
+	vec2 z = vec2(u.x - 0.5, u.y < 0.846 ? (u.y - 0.423) * (1.0 - 0.09 * f) + 0.423 : u.y);
+	vec2 v = vec2(u.y < 0.846 ? z.x * (1.0 - 0.09 * f) + 0.5 : u.x, z.y);
+	vec3 c = photo(n, v);
+	float e = smoothstep(0.0, 0.10, f);
+	c = mix(photo(n - 1.0, v), c, step(u.x, e * 1.02));
+	vec2 b = step(vec2(0.006), fract(q)) * step(fract(q), vec2(0.994));
+	ALBEDO = c * b.x * b.y * 1.05;
+}"""
 
 
 func _ready() -> void:
@@ -57,7 +94,8 @@ func _ready() -> void:
 	quartier.construire()
 	_mat_fantome = Maquette.matiere(Objets.CODE_FANTOME)
 	_mat_choisi = Maquette.matiere(Objets.CODE_FANTOME)
-	_faisceaux()
+	for cle in _faisceaux_en():
+		_faisceaux(cle)
 	Partie.evenement.connect(_sur_evenement)
 
 
@@ -86,7 +124,40 @@ func _poser(id: String) -> MeshInstance3D:
 	var cle := id.get_slice(":", 0)
 	var o := Objets.poser(objet(id, Partie.niveau(id)), self, _matieres[cle], l[0], l[1], true, K)
 	_meubles[id] = o
+	_poser_ecran(id, o)
 	return o
+
+
+## L'image animée devant l'écran d'un décor de studio, ou du mur de la régie.
+func _poser_ecran(id: String, o: MeshInstance3D) -> void:
+	_ecrans.erase(id)
+	var m := Donnees.modele(Partie.place(id)[0])
+	var n := Partie.niveau(id)
+	var q := []           # largeur, hauteur, milieu, colonnes, rangs
+	if m in ["plateau", "debat"]:
+		var z := -1.62 if m == "plateau" else -2.35
+		q = [[2.74, 1.22, Vector3(0, 1.54, z + 0.095), 1, 1], [4.2, 1.55, Vector3(0, 1.625, z + 0.115), 2, 1], [5.9, 2.0, Vector3(0, 1.52, z + 0.125), 2, 1], [6.05, 2.0, Vector3(0, 1.52, z + 0.125), 2, 1]][n - 1]
+	elif m == "mur":
+		var l := [[2, 1, 0.95, 0.70], [3, 1, 0.95, 0.62], [3, 2, 0.98, 0.62], [4, 2, 0.98, 0.62]]
+		var w: Array = l[n - 1]
+		q = [w[0] * w[2] - 0.04, w[1] * 0.58 - 0.04, Vector3(0, w[3] + w[1] * 0.29 + (0.0 if n == 1 else 0.02), 0.085), w[0], w[1]]
+	if q.is_empty():
+		return
+	var e := MeshInstance3D.new()
+	var c := QuadMesh.new()
+	c.size = Vector2(q[0], q[1])
+	e.mesh = c
+	e.position = q[2]
+	e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mat := Maquette.matiere(CODE_ECRAN)
+	mat.set_shader_parameter("images", Objets.images())
+	mat.set_shader_parameter("cases", Vector2(q[3], q[4]))
+	mat.set_shader_parameter("rapport", q[0] / q[1])
+	mat.set_shader_parameter("graine", 5.0 if m == "debat" else 0.0)
+	e.material_override = mat
+	e.visible = false
+	o.add_child(e)
+	_ecrans[id] = e
 
 
 ## Les places assises d'un meuble (visiteurs, pause, réunion, public).
@@ -125,6 +196,10 @@ static func sieges(id: String) -> Array:
 			for i in m:
 				for c in [1, -1]:
 					s.call(-l / 2.0 + l / m * (i + 0.5), c * 0.9, 180.0 if c > 0 else 0.0)
+		"debat":                     # les invités, de chaque côté de l'animateur
+			for a in ([200.0, 340.0] if n < 3 else [222.0, 318.0, 180.0, 0.0]):
+				var l := 1.62 if n == 1 else 2.05
+				s.call(cos(deg_to_rad(a)) * l, 0.45 + sin(deg_to_rad(a)) * l, -a - 90.0, 0.0 if n == 1 else 0.1)
 	return r
 
 
@@ -133,7 +208,8 @@ static func poste_de(e: Dictionary) -> Dictionary:
 	var n := Partie.niveau(e.poste)
 	var v := {"bureau": [Vector3(-0.10, 0, 0.66), 180.0, "tape"], "bureauchef": [Vector3(0, 0, 0.78), 180.0, "tape"], "comptoir": [Vector3(-0.15, 0, 0.82), 180.0, "tape"], "console": [Vector3(0, 0, 0.78), 180.0, "console"],
 		"montage": [Vector3(-0.05, 0, 0.68), 180.0, "console"], "atelier": [Vector3(0.05, 0, 0.72), 180.0, "tape"], "camera": [Vector3(0, 0, 0.62), 180.0, "filme"], "presse": [Vector3(0.4, 0, 1.45), 180.0, "charge"], "pliage": [Vector3(-0.2, 0, 0.95), 180.0, "charge"],
-		"menage": [Vector3(0.95, 0, 0.2), 0.0, "debout"], "plateau": [Vector3(0.0 if n < 2 else (-0.52 if e.rang == 0 else 0.52), 0.0 if n < 2 else 0.1, -0.42), 0.0, "tape"]}
+		"menage": [Vector3(0.95, 0, 0.2), 0.0, "debout"], "plateau": [Vector3(0.0 if n < 2 else (-0.52 if e.rang == 0 else 0.52), 0.0 if n < 2 else 0.1, -0.42), 0.0, "tape"],
+		"debat": [Vector3(0, 0.0 if n < 2 else 0.1, 0.45 - (1.62 if n < 2 else 2.05)), 0.0, "ecoute"], "imprimante": [Vector3(-0.35, 0, 0.95), 180.0, "charge"]}
 	var q: Array = v[Donnees.modele(Partie.place(e.poste)[0])]
 	var r := point(e.poste, q[0], q[1])
 	r.clip = q[2]
@@ -146,16 +222,26 @@ static func emprise(id: String) -> Array:
 	var m := Donnees.modele(Partie.place(id)[0])
 	var l := []
 	match m:
-		"bureau": l = [Rect2(-0.9, -0.38, 1.8, 0.76)]
-		"bureauchef", "comptoir", "console": l = [Rect2(-1.05, -0.45, 2.1, 0.9)]
-		"montage", "atelier": l = [Rect2(-0.95, -0.4, 1.9, 0.8)]
-		"table": l = [Rect2(-(0.3 + 0.45 * (n + 1)), -0.62, 0.6 + 0.9 * (n + 1), 1.24)]
-		"tablecafe": l = [Rect2(-0.5, -0.5, 1.0, 1.0)]
+		"bureau": l = [Rect2(-0.9, -0.38, 1.8, 0.76), Rect2(-0.42, 0.3, 0.64, 0.68)]          # le meuble, puis sa chaise
+		"bureauchef", "console": l = [Rect2(-1.05, -0.45, 2.1, 0.9), Rect2(-0.36, 0.4, 0.72, 0.72)]
+		"comptoir": l = [Rect2(-1.05, -0.45, 2.1, 0.9), Rect2(-0.5, 0.4, 0.7, 0.75)]
+		"montage", "atelier": l = [Rect2(-0.95, -0.4, 1.9, 0.8), Rect2(-0.36, 0.35, 0.72, 0.68)]
+		"table":
+			var w: float = [1.9, 2.7, 3.5, 4.3][n - 1]
+			l = [Rect2(-w / 2.0, -1.25, w, 2.5)]
+		"tablecafe":
+			var w: float = [1.1, 1.18, 1.25, 1.32][n - 1]
+			l = [Rect2(-w, -w * 0.72, w * 2.0, w * 1.44), Rect2(-w * 0.72, -w, w * 1.44, w * 2.0)]
 		"canape": l = [Rect2(-1.2, -0.45, 2.4, 0.9)]
 		"sieges": l = [Rect2(-1.1, -0.35, 2.2, 0.7)]
 		"camera": l = [Rect2(-0.4, -0.4, 0.8, 0.8)]
 		"menage": l = [Rect2(-0.5, -0.3, 1.0, 0.6)]
-		"plateau": l = [Rect2(-3.1, -1.75, 6.2, 0.3), Rect2(-1.2, 0.2, 2.4, 0.8)]
+		"plateau": l = [Rect2(-3.1, -1.75, 6.2, 0.3), Rect2(-1.2, 0.2, 2.4, 0.8), Rect2(-0.36, -0.76, 0.72, 0.7) if n == 1 else Rect2(-0.9, -0.76, 1.8, 0.7)]
+		"debat":
+			l = [Rect2(-3.1, -2.45, 6.2, 0.3), Rect2(-1.15, -0.7, 2.3, 2.3) if n == 1 else Rect2(-1.62, -1.17, 3.24, 1.96)]
+			for a in ([270.0, 200.0, 340.0] if n < 3 else [270.0, 222.0, 318.0, 180.0, 0.0]):
+				var w := 1.62 if n == 1 else 2.05
+				l.append(Rect2(cos(deg_to_rad(a)) * w - 0.34, 0.45 + sin(deg_to_rad(a)) * w - 0.34, 0.68, 0.68))
 		"lumiere": l = [Rect2(-0.4, -0.3, 0.8, 0.6)] if n < 3 else [Rect2(-1.6, -0.3, 0.5, 0.6), Rect2(1.1, -0.3, 0.5, 0.6)]
 		"presse": l = [Rect2(-0.9, -0.4, 1.8, 0.8)] if n == 1 else ([Rect2(-1.7, -0.4, 3.2, 0.8)] if n == 2 else [Rect2(-2.3, -0.75, 4.6, 1.5)])
 		_:
@@ -185,15 +271,12 @@ func refaire_grille() -> void:
 	_grille.update()
 	var tous: Array = batiment.obstacles.duplicate()
 	tous.append_array(quartier.obstacles)
-	for cle in Donnees.SALLES:
-		if not Partie.ouverte(cle) and cle != "parking":
-			tous.append(Donnees.SALLES[cle].zone)
 	for id in Partie.d.get("meubles", {}):
 		tous.append_array(emprise(id))
 	for r in tous:
 		# Les murs sont fins : on garde un peu plus d'espace autour pour ne jamais les traverser
-		var mx: float = 0.2 if r.size.x < 0.35 else 0.1
-		var mz: float = 0.2 if r.size.y < 0.35 else 0.1
+		var mx := MARGE_MUR if r.size.x < 0.35 else MARGE_MEUBLE
+		var mz := MARGE_MUR if r.size.y < 0.35 else MARGE_MEUBLE
 		for x in range(int(ceil((r.position.x - mx) / PAS - 0.5)), int(floor((r.end.x + mx) / PAS - 0.5)) + 1):
 			for z in range(int(ceil((r.position.y - mz) / PAS - 0.5)), int(floor((r.end.y + mz) / PAS - 0.5)) + 1):
 				if _grille.is_in_boundsv(Vector2i(x, z)):
@@ -211,8 +294,8 @@ func _case_libre(p: Vector3, vers: Vector3) -> Vector2i:
 	var mieux := c              # la case libre la plus proche, en restant dans la même pièce
 	var note := 1e9
 	var ici := Batiment.salle_en(p.x, p.z)
-	for dx in range(-5, 6):
-		for dz in range(-5, 6):
+	for dx in range(-9, 10):
+		for dz in range(-9, 10):
 			var q := c + Vector2i(dx, dz)
 			var w := Vector3((q.x + 0.5) * PAS, 0, (q.y + 0.5) * PAS)
 			if libre(q) and Batiment.salle_en(w.x, w.z) == ici:
@@ -230,7 +313,7 @@ func chemin(a: Vector3, b: Vector3) -> PackedVector3Array:
 	if ids.size() > 0:
 		var i := 0
 		while i < ids.size() - 1:
-			var j := mini(i + 24, ids.size() - 1)
+			var j := mini(i + 48, ids.size() - 1)
 			while j > i + 1 and not _vue_libre(ids[i], ids[j]):
 				j -= 1
 			i = j
@@ -259,13 +342,38 @@ func _vue_libre(a: Vector2i, b: Vector2i) -> bool:
 
 
 func hauteur(x: float, z: float) -> float:
-	return 0.0 if Batiment.dedans(x, z) else RUE
+	return 0.0 if Batiment.dedans(x, z) else RUE + Quartier.marches(x, z)
+
+
+## Deux personnes ne se traversent pas : celle qui marche s'écarte un peu sur sa droite.
+func ecarter(p: Personnage, delta: float) -> void:
+	var sens := Vector3(sin(p._regard), 0, cos(p._regard))
+	var d := Vector3.ZERO
+	for o in _foule:
+		if o == p or not is_instance_valid(o) or not o.visible:
+			continue
+		var v := p.position - o.position
+		v.y = 0.0
+		var l := v.length()
+		if l > 0.85 or l < 0.001:
+			continue
+		if v.dot(sens) < 0.15:           # il est devant, ou à côté
+			d += Vector3(-sens.z, 0, sens.x) * (0.85 - l) * 1.5
+		d += v / l * (0.85 - l)
+	if d == Vector3.ZERO:
+		return
+	d = d.limit_length(0.9) * delta * allure * 3.2
+	for e in [d, Vector3(d.x, 0, 0), Vector3(0, 0, d.z)]:
+		if libre(_case(p.position + e)):
+			p.position += e
+			p.devie = true
+			return
 
 
 func lueur_en(p: Vector3) -> Vector3:
 	var cle := Batiment.salle_en(p.x, p.z)
-	if cle == "studio":                        # les projecteurs éclairent d'abord les visages
-		return _lueurs[cle] + Vector3(0.95, 0.90, 0.80) * (0.62 if en_direct and p.z < 18.5 else 0.25)
+	if en_direct.has(cle):                     # les projecteurs éclairent d'abord les visages
+		return _lueurs[cle] + Vector3(0.95, 0.90, 0.80) * (0.62 if en_direct[cle] and p.z < (18.5 if cle == "studio" else 7.0) else 0.25)
 	return _lueurs[cle]
 
 
@@ -284,12 +392,8 @@ func installer() -> void:
 	billets = []
 	_vans = {}
 	quartier.vider()
-	for cle in Donnees.SALLES:
-		if Partie.ouverte(cle):
-			batiment.ouvrir(cle, true)
-		else:
-			batiment.fermer(cle)
-	quartier.parking(Partie.ouverte("parking"))
+	_ecrans = {}
+	_dejeuners = {}
 	for id in Partie.d.meubles:
 		_poser(id)
 	refaire_grille()
@@ -299,6 +403,10 @@ func installer() -> void:
 		if e.etat == "pause":
 			p.placer(_place_pause(p))
 			p.etat = "pause"
+		elif e.etat == "livre":
+			p.placer(_chez_imprimeur(p, Partie.imprimante()))
+		elif e.etat == "terrain" and _meubles.has(e.van):
+			_meubles[e.van].hide()
 	if visiteurs.is_empty():
 		for i in VISITEURS + PUBLIC:
 			var v := Personnage.new().creer(self, {"look": i * 37 + 5, "femme": i % 2 == 0})
@@ -306,11 +414,21 @@ func installer() -> void:
 			visiteurs.append(v)
 		invite = Personnage.new().creer(self, {"look": 45, "femme": false})
 		add_child(invite)
+		for i in PASSANTS:
+			var v := Personnage.new().creer(self, {"look": i * 53 + 11, "femme": i % 2 == 1})
+			add_child(v)
+			passants.append(v)
 	invite.placer(_maison())
 	for i in visiteurs.size():
 		visiteurs[i].placer(_maison())
 		visiteurs[i].etat = "dehors"
-	en_direct = Partie.programme(Partie.d.minute).genre == "jt"
+	for i in passants.size():
+		passants[i].placer({"p": Vector3(-30.0 + i * 14.0, RUE, 58.4 + 0.35 * (i % 3))})
+	var pr := Partie.programme(Partie.d.minute)
+	for k in en_direct:
+		en_direct[k] = pr.salle == k
+	if en_direct.emissions:
+		_remplir_studio(true)
 	if Partie.est_ouvert() and Partie.d.minute < 1230:
 		for i in 3:
 			_visiteur_arrive(visiteurs[i], true)
@@ -326,7 +444,13 @@ func _ajouter(e: Dictionary) -> Personnage:
 
 
 func _maison() -> Dictionary:
-	return {"p": Vector3(-14.0 if randf() < 0.55 else 66.0, RUE, randf_range(46.2, 47.6)), "dehors": true}
+	var q: Array = Quartier.METROS[0 if randf() < 0.6 else 1]      # chacun repart en métro
+	return {"p": Vector3(q[0] - 1.6 * q[1], RUE, 47.0 + randf_range(-0.4, 0.4)), "dehors": true}
+
+
+func _sortie(cote := -1) -> Vector3:       # en haut des marches d'une bouche de métro
+	var q: Array = Quartier.METROS[cote if cote >= 0 else (0 if randf() < 0.6 else 1)]
+	return Vector3(q[0] - 1.4 * q[1], RUE - 2.2, 47.0 + randf_range(-0.4, 0.4))
 
 
 # ---------------------------------------------------------------- Sièges et déplacements
@@ -363,19 +487,25 @@ func _debout(cle: String) -> Dictionary:
 
 
 func _place_pause(p: Personnage) -> Dictionary:
-	var q := {}
-	if Partie.ouverte("pause"):
-		q = _siege(p, ["tablecafe", "canape"])
-		if q.is_empty():
-			q = _debout("pause")
-			q.clip = "boit"
-	else:
-		q = _siege(p, ["sieges"])
-		if q.is_empty():
-			q = _debout("accueil")
-			q.clip = "boit"
+	var q := _siege(p, ["tablecafe"])
+	if q.is_empty():
+		q = _siege(p, ["canape"])
+	if q.is_empty():
+		q = _debout("pause")
+		q.clip = "boit"
 	if q.clip == "assis":
 		q.clip = "boit_assis"
+	return q
+
+
+## Devant la machine à qui le reporter donne son travail.
+func _chez_imprimeur(p: Personnage, vers: String) -> Dictionary:
+	if vers == "":
+		return _debout("imprimerie")
+	var q := point(vers, Vector3(0.75, 0, 1.25), 180.0)
+	if not libre(_case(q.p)):
+		q = point(vers, Vector3(-1.3, 0, 1.25), 180.0)
+	q.clip = "donne"
 	return q
 
 
@@ -408,65 +538,76 @@ func _sur_evenement(nom: String, i: Dictionary) -> void:
 	match nom:
 		"matin":
 			var n := 0
-			for id in gens:
-				_plus_tard(0.35 * n, _au_poste.bind(id))
-				n += 1
+			for e in Partie.d.equipe:
+				if e.etat in ["poste", "pause"] and gens.has(e.id):
+					_plus_tard(0.8 * n, _arriver.bind(e.id))
+					n += 1
 		"soir":
-			en_direct = false
+			for k in en_direct:
+				en_direct[k] = false
 			var n := 0
 			for id in gens:
 				if not gens[id].dehors:
-					_plus_tard(0.22 * n, _envoyer.bind(id, _maison(), "part"))
+					_plus_tard(0.4 * n, _envoyer.bind(id, _maison(), "part"))
 					n += 1
 			for v in visiteurs:
 				_faire_partir(v)
+			if not invite.dehors:
+				invite.aller(_maison())
+			for id in _meubles:          # aucun véhicule ne reste dehors
+				if id.begins_with("parking:") and not _meubles[id].visible:
+					_van_rentre(id, func(): pass)
 		"poste": _au_poste(i.id)
-		"pause":
-			if gens.has(i.id):
-				_envoyer(i.id, _place_pause(gens[i.id]), "pause")
-		"terrain":
-			if i.van != "" and _meubles.has(i.van):
-				_envoyer(i.id, {"p": point(i.van, Vector3(-0.4, 0, 1.6)).p, "dehors": true}, "van:" + i.van.get_slice(":", 1))
-			else:
-				_envoyer(i.id, _maison(), "part")
-		"retour":
+		"pause": _en_pause(i.id)
+		"envoi":                         # le reporter arrive, prend un véhicule et s'en va
 			if gens.has(i.id):
 				var p: Personnage = gens[i.id]
+				p.position = _sortie(1)
+				if i.van != "" and _meubles.has(i.van):
+					_envoyer(i.id, {"p": point(i.van, Vector3(-0.4, 0, 1.6)).p, "dehors": true}, "van:" + i.van.get_slice(":", 1))
+				else:
+					var q := _maison()
+					q.p = Vector3(Quartier.METROS[0][0] - 1.6, RUE, 47.0)
+					_envoyer(i.id, q, "part")
+		"retour":
+			if gens.has(i.id):
 				if i.van != "" and _meubles.has(i.van):
 					_van_rentre(i.van, _descend.bind(i.id, i.van))
 				else:
-					p.position = Vector3(5.0 if randf() < 0.5 else 24.0, RUE, 47.0)
+					gens[i.id].position = _sortie()
 					_au_poste(i.id, true)
+		"livre":                         # il porte ses feuilles à l'imprimerie
+			if gens.has(i.id):
+				var p: Personnage = gens[i.id]
+				if p.dehors:
+					p.position = _sortie()
+				var q := _chez_imprimeur(p, i.vers)
+				q.porte = true
+				_envoyer(i.id, q, "livre")
+		"fini":
+			if gens.has(i.id) and not gens[i.id].dehors:
+				_envoyer(i.id, _maison(), "part")
 		"embauche":
 			var e = Partie.employe(i.id)
 			_ajouter(e).placer(_maison())
-			if Partie.est_ouvert():
-				gens[i.id].position = Vector3(20.0, RUE, 47.0)
-				_au_poste(i.id)
+			if e.etat in ["poste", "pause"]:
+				_arriver(i.id)
 		"depart":
 			if gens.has(i.id):
 				var p: Personnage = gens[i.id]
 				_liberer(p)
 				gens.erase(i.id)
-				p.aller(_maison())
-				p.arrive.connect(p.queue_free)
+				if p.dehors:
+					p.queue_free()
+				else:
+					p.aller(_maison())
+					p.arrive.connect(p.queue_free)
 		"meuble": _apparition(i.id)
-		"reparee", "panne": pass
-		"salle":
-			batiment.ouvrir(i.salle)
-			if i.salle == "parking":
-				quartier.parking(true)
-			refaire_grille()
-			var z: Rect2 = Donnees.SALLES[i.salle].zone
-			_confettis(Vector3(z.get_center().x, 0, z.get_center().y), z.size)
-			if camera:
-				camera.montrer(i.salle)
 		"rang":
 			_confettis(Vector3(14.5, 0, 46), Vector2(14, 6))
 		"conference": _reunion()
 		"jt_debut":
-			en_direct = true
-			_remplir_gradins()
+			en_direct.studio = true
 			if i.invite != "":
 				invite.position = Vector3(14.5, 0, 43)
 				var q := {}
@@ -474,27 +615,57 @@ func _sur_evenement(nom: String, i: Dictionary) -> void:
 					if Partie.place(id)[0] == "salon":
 						q = sieges(id)[0]
 				if q.is_empty():
-					q = {"p": Vector3(9.8, 0, 16.4), "regard": -0.6}
+					q = {"p": Vector3(11.6, 0, 16.0), "regard": -0.6}
 				q.clip = "parle_assis" if q.has("clip") else "parle"
 				invite.aller(q)
 		"emission":
-			en_direct = i.cle != "rediffusion"
-			if i.cle in ["debat", "variete", "culture"]:
-				_remplir_gradins()
-			else:
-				_vider_gradins()
+			en_direct.emissions = i.salle == "emissions"
+			if en_direct.emissions:
+				_remplir_studio()
+		"emission_fin":
+			en_direct.emissions = false
+			_vider_studio()
+			_annonce("emissions:0", i.audience)
 		"jt_fin":
-			en_direct = false
-			_vider_gradins()
+			en_direct.studio = false
 			if not invite.dehors:
 				invite.aller(_maison())
-			billets.append({"p": Vector3(7.6, 2.0, 15), "texte": "%s téléspectateurs" % Donnees.nombre(i.audience), "t": 0.0, "couleur": Color("ffd75e")})
-		"client": _client_paye(i.montant)
+			_annonce("studio:0", i.audience)
+		"client": _client_servi()
+		"heure":                         # l'argent de l'heure sort des salles qui l'ont gagné
+			var ou := {"Publicité": "studio:0", "Petites annonces": "accueil:0", "Distributeurs": "pause:0", "Site et abonnés": "archives:3", "Journal papier": "imprimerie:0", "Sponsors": "studio:1"}
+			for k in i.detail:
+				if ou.has(k) and i.detail[k] >= 50.0:
+					argent(lieu(ou[k])[0] + Vector3(0, 2.4, 0), i.detail[k])
+		"marche_paye":
+			argent(lieu("redaction:0")[0] + Vector3(0, 2.4, 0), i.montant)
 		"journaux", "impression": quartier.camion()
 
 
+## Il sort du métro et rejoint sa place : en salle de pause (petit déjeuner) ou à son poste.
+func _arriver(id: int) -> void:
+	var e = Partie.employe(id)
+	if e == null or not gens.has(id) or e.etat not in ["poste", "pause"]:
+		return
+	if gens[id].dehors:
+		gens[id].position = _sortie()
+	if e.etat == "pause":
+		_en_pause(id)
+	else:
+		_au_poste(id)
+
+
+func _en_pause(id: int) -> void:
+	if gens.has(id):
+		_envoyer(id, _place_pause(gens[id]), "pause")
+
+
+func _annonce(id: String, audience: float) -> void:
+	billets.append({"p": lieu(id)[0] + Vector3(0, 2.6, 0), "texte": "%s téléspectateurs" % Donnees.nombre(audience), "t": 0.0, "couleur": Color("ffd75e")})
+
+
 func argent(p: Vector3, montant: float) -> void:
-	billets.append({"p": p, "texte": "+" + Donnees.francs(montant), "t": 0.0, "couleur": Color("8dff9d")})
+	billets.append({"p": p, "texte": "+" + Donnees.francs(roundf(montant)), "t": 0.0, "couleur": Color("8dff9d")})
 
 
 ## Conférence de rédaction de 8h30 : tout le monde autour de la table.
@@ -502,7 +673,7 @@ func _reunion() -> void:
 	if not Partie.d.meubles.has("reunion:0"):
 		return
 	for e in Partie.d.equipe:
-		if e.metier in ["journaliste", "redacteur", "commercial"] and e.etat in ["poste", "ecrit"] and gens.has(e.id) and gens[e.id].etat == "":
+		if e.metier in ["redacteur", "commercial", "realisateur", "comptable", "cm"] and e.etat == "poste" and gens.has(e.id) and gens[e.id].etat == "":
 			var q := _siege(gens[e.id], ["table"])
 			if q.is_empty():
 				return
@@ -524,7 +695,7 @@ func montrer_places(cle: String, id: String) -> void:
 		_cadre = null
 	apercu = cle
 	choisi = id
-	if cle == "" or not Partie.ouverte(cle):
+	if cle == "":
 		return
 	for i in Donnees.SALLES[cle].places.size():
 		var q := "%s:%d" % [cle, i]
@@ -565,6 +736,7 @@ func _apparition(id: String) -> void:
 	t.tween_callback(func(): if is_instance_valid(o): o.material_override = _matieres[cle])
 	var b := Objets.boite(objet(id, Partie.niveau(id)))
 	_poussiere(lieu(id)[0], maxf(b.size.x, b.size.z) * 0.5 * K)
+	_dejeuners.erase(id)
 	refaire_grille()
 	for e in Partie.d.equipe:      # le siège a pu bouger un peu
 		if e.poste == id and gens.has(e.id) and not gens[e.id].occupe() and gens[e.id].etat == "" and gens[e.id].visible:
@@ -658,18 +830,16 @@ func _visiteur_arrive(v: Personnage, vite := false) -> void:
 	if vite:
 		v.placer(q)
 	else:
-		v.position = Vector3(-13.0 if randf() < 0.5 else 34.0, RUE, 47.0)
+		v.position = _sortie()
 		v.aller(q)
 
 
-func _client_paye(montant: float) -> void:
+func _client_servi() -> void:
 	for k in _file:
 		var v: Personnage = _file[k]
 		if not v.occupe():
-			argent(v.position + Vector3(0, 1.9, 0), montant)
 			_faire_partir(v)
 			return
-	argent(lieu("accueil:0")[0] + Vector3(0.6, 1.8, 0), montant)
 
 
 func _vie_accueil(delta: float) -> void:
@@ -696,33 +866,40 @@ func _vie_accueil(delta: float) -> void:
 					break
 	_prochain -= delta * allure
 	if _prochain <= 0.0:
-		_prochain = randf_range(2.5, 5.0)
+		_prochain = randf_range(7.0, 14.0)
 		var n := 0
 		for v in visiteurs:
 			if v.etat in ["attend", "guichet"]:
 				n += 1
-		if n < mini(3 + int(Partie.d.rep / 14.0), VISITEURS):
+		if n < mini(2 + int(Partie.d.rep / 14.0), VISITEURS):
 			for i in VISITEURS:
 				if visiteurs[i].etat == "dehors":
 					_visiteur_arrive(visiteurs[i])
 					break
 
 
-func _remplir_gradins() -> void:
+## Les invités s'assoient à la table des débats, le public dans les gradins.
+func _remplir_studio(vite := false) -> void:
 	for i in range(VISITEURS, visiteurs.size()):
 		var v := visiteurs[i]
 		if v.etat == "dehors":
-			var q := _siege(v, ["gradin"])
+			var invites := i < VISITEURS + 4
+			var q := _siege(v, ["debat"] if invites else ["gradin"])
 			if q.is_empty():
+				if invites:
+					continue
 				return
-			v.etat = "public"
-			v.position = Vector3(randf_range(14, 15), 0, randf_range(30, 44))
-			v.aller(q)
+			v.etat = "invite" if invites else "public"
+			if vite:
+				v.placer(q)
+			else:
+				v.position = Vector3(randf_range(14, 15), 0, randf_range(30, 44))
+				v.aller(q)
 
 
-func _vider_gradins() -> void:
+func _vider_studio() -> void:
 	for v in visiteurs:
-		if v.etat == "public":
+		if v.etat in ["public", "invite"]:
 			_faire_partir(v)
 
 
@@ -740,22 +917,43 @@ func _vie_de_bureau(delta: float) -> void:
 			if not p.occupe():
 				p.set_meta("reste", p.get_meta("reste", 0.0) - delta * allure)
 				if p.get_meta("reste") <= 0.0:
-					_au_poste(id, randf() < 0.3)
-		elif p.etat == "" and not p.occupe() and p.visible:
+					if p.infos.etat == "pause":
+						_en_pause(id)
+					else:
+						_au_poste(id, randf() < 0.3)
+		elif p.etat in ["", "pause"] and not p.occupe() and p.visible:
 			_geste(p)
+	for v in visiteurs:
+		if v.occupe():
+			continue
+		if v.etat == "invite":              # au débat, chacun parle à son tour
+			v.jouer("parle_assis" if int(_temps / 9.0) % 4 == visiteurs.find(v) % 4 else "ecoute")
+		elif v.etat == "public":
+			v.jouer("applaudit" if fmod(_temps, 26.0) < 3.2 else "assis")
 	if _flanerie > 0.0 or gens.is_empty() or balade > 2 + gens.size() / 6.0:
 		return
-	_flanerie = randf_range(1.2, 3.2)
+	_flanerie = randf_range(3.0, 8.0)
 	var id = gens.keys()[randi() % gens.size()]
 	var p: Personnage = gens[id]
 	var e: Dictionary = p.infos
-	if p.etat != "" or p.occupe() or not p.visible or e.etat not in ["poste", "ecrit"]:
+	if p.occupe() or not p.visible:
 		return
-	if e.metier in ["presentateur", "cadreur", "realisateur"] and (en_direct or Partie.programme(Partie.d.minute + 40).genre == "jt"):
+	if e.etat == "pause" and p.etat == "pause":      # il va se servir à la cuisine ou au distributeur
+		var l: Array = Partie.d.meubles.keys().filter(func(k): return k.begins_with("pause:") and Donnees.modele(Partie.place(k)[0]) in ["cuisine", "distrib"])
+		if l.size() > 0 and e.metier in Partie.STUDIO:
+			var b := point(l[randi() % l.size()], Vector3(randf_range(-0.5, 0.5), 0, 0.95), 180.0)
+			if libre(_case(b.p)):
+				b.clip = "boit"
+				p.set_meta("reste", randf_range(5.0, 9.0))
+				_envoyer(id, b, "flane")
+		return
+	if p.etat != "" or e.etat != "poste" or e.metier in Partie.STUDIO:
+		return
+	if e.metier == "realisateur" and (_en_direct() or Partie.programme(Partie.d.minute + 20).salle != ""):
 		return
 	var q := {}
 	if e.metier == "agent":            # une ronde de ménage
-		var l: Array = Partie.d.salles.keys().filter(func(s): return s != "parking")
+		var l: Array = Donnees.SALLES.keys().filter(func(s): return s != "parking" and not en_direct.get(s, false))
 		q = _debout(l[randi() % l.size()])
 		q.clip = "menage"
 		p.set_meta("reste", 7.0)
@@ -786,15 +984,54 @@ func _vie_de_bureau(delta: float) -> void:
 	_envoyer(id, q, "flane")
 
 
+func _en_direct() -> bool:
+	return en_direct.studio or en_direct.emissions
+
+
 ## Le geste de chacun à son poste, selon ce qui se passe.
 func _geste(p: Personnage) -> void:
 	var e: Dictionary = p.infos
+	if p.etat == "pause":
+		if p.clip in ["boit_assis", "parle_assis", "assis"]:
+			p.jouer(["boit_assis", "parle_assis", "boit_assis", "assis"][int(_temps / 11.0 + e.id * 1.7) % 4])
+		return
+	var direct: bool = en_direct.get(e.poste.get_slice(":", 0), false)
 	match e.metier:
-		"presentateur": p.jouer("parle_assis" if en_direct else "tape")
-		"cadreur": p.jouer("filme" if en_direct else "debout")
+		"journaliste":            # à deux, ils parlent chacun leur tour
+			var voisins: Array = Partie.d.equipe.filter(func(x): return x.poste == e.poste and x.etat == "poste")
+			var parle: bool = int(_temps / 13.0) % maxi(1, voisins.size()) == voisins.find(e)
+			p.jouer(("presente" if parle else "ecoute") if direct else "tape")
+		"cameraman": p.jouer("filme" if direct else "debout")
 		"hote": p.jouer("parle_assis" if _file.has(e.poste) and not _file[e.poste].occupe() else "tape")
-		"journaliste": p.jouer("tape" if e.etat == "ecrit" else ("parle_assis" if fmod(_temps + e.id * 3.7, 16.0) < 5.0 else "tape"))
+		"reporter": p.jouer("tape")
 		"redacteur", "commercial": p.jouer("parle_assis" if fmod(_temps + e.id * 5.1, 14.0) < 7.0 else "tape")
+
+
+## Pendant le direct, chaque caméra pivote doucement, et son caméraman tourne avec elle.
+func _panoramique() -> void:
+	for e in Partie.d.equipe:
+		if e.metier != "cameraman" or not gens.has(e.id) or not _meubles.has(e.poste):
+			continue
+		var p: Personnage = gens[e.id]
+		var a := 0.0
+		if en_direct.get(e.poste.get_slice(":", 0), false) and p.etat == "" and not p.occupe() and p.visible and e.etat == "poste":
+			a = 8.0 * sin(_temps * 0.5 + e.id * 2.1)
+			var q := poste_de(e)
+			var o: Vector3 = lieu(e.poste)[0]
+			p.position = o + Basis(Vector3.UP, deg_to_rad(a)) * (q.p - o)
+			p._regard = q.regard + deg_to_rad(a)
+		var c: MeshInstance3D = _meubles[e.poste]
+		c.rotation.y = lerp_angle(c.rotation.y, deg_to_rad(lieu(e.poste)[1] + a), 0.12)
+
+
+## Petit déjeuner sur les tables de la salle de pause, jusqu'à 10h30.
+func _petit_dejeuner() -> void:
+	var oui: bool = Partie.d.minute >= Donnees.OUVERTURE and Partie.d.minute < 630
+	for id in _meubles:
+		if id.begins_with("pause:") and Partie.place(id)[0] == "tablecafe":
+			if not _dejeuners.has(id) or not is_instance_valid(_dejeuners[id]):
+				_dejeuners[id] = Objets.poser("fixe_dejeuner", _meubles[id], _matieres.pause, Vector3(0, 0.748, 0), 30.0, false)
+			_dejeuners[id].visible = oui
 
 
 ## Barres au-dessus des têtes : le vrai avancement quand il existe, sinon le travail en cours.
@@ -804,15 +1041,14 @@ func _barres() -> void:
 		var p: Personnage = gens[id]
 		var e: Dictionary = p.infos
 		p.barre = -1.0
-		if p.dehors or p.occupe() or p.etat != "" and p.etat != "pause":
+		if p.dehors or p.occupe() or p.etat not in ["", "livre"]:
 			continue
-		if e.etat == "pause":
-			p.barre = clampf(1.0 - (e.fin - t) / 28.0, 0.0, 1.0)
-		elif e.metier == "journaliste":
-			p.barre = clampf(1.0 - (e.fin - t) / 45.0, 0.02, 1.0)
-		elif e.metier in ["presentateur", "cadreur", "realisateur"]:
+		if e.metier == "reporter":
+			if e.etat in ["ecrit", "livre"]:
+				p.barre = clampf((t - e.debut) / maxf(1.0, e.fin - e.debut), 0.02, 1.0)
+		elif e.metier in ["journaliste", "cameraman", "realisateur"]:
 			var pr := Partie.programme(Partie.d.minute)
-			if pr.fin > 0 and en_direct:
+			if pr.fin > 0 and _en_direct():
 				p.barre = clampf((Partie.d.minute + Partie._reste - pr.debut) / (pr.fin - pr.debut), 0.0, 1.0)
 		elif e.metier == "hote":
 			if _file.has(e.poste) and not _file[e.poste].occupe():
@@ -842,7 +1078,7 @@ func _van_part(id: String) -> void:
 		t.parallel().tween_property(o, "rotation:y", 0.0, 0.8).set_delay(0.1), o.hide))
 
 
-## Il arrive par la rue, se gare en marche arrière, et le journaliste descend.
+## Il arrive par la rue, se gare en marche arrière, et le reporter descend.
 func _van_rentre(id: String, descend: Callable) -> void:
 	var o: Node3D = _meubles[id]
 	var p: Vector3 = lieu(id)[0]
@@ -868,7 +1104,12 @@ func _descend(id: int, van: String) -> void:
 	if not gens.has(id) or not Partie.est_ouvert() or not gens[id].dehors:
 		return
 	gens[id].position = point(van, Vector3(-0.4, 0, 1.6)).p
-	_au_poste(id, true)
+	if Partie.employe(id).etat in ["terrain", "maison"]:
+		return
+	if Partie.employe(id).etat == "livre" and Partie.employe(id).mission == 0:
+		_sur_evenement("livre", {"id": id, "vers": Partie.imprimante()})
+	else:
+		_au_poste(id, true)
 
 
 # ---------------------------------------------------------------- Chaque image
@@ -877,10 +1118,12 @@ func _process(delta: float) -> void:
 	if Partie.d.is_empty():
 		_ambiance(10.0, delta)
 		return
-	var v: int = Partie.vitesse
-	allure = 0.0 if v == 0 or Partie.en_attente else ([0.0, 1.0, 1.6, 2.3][v] * (1.0 if Partie.est_ouvert() else 2.2))
-	_ambiance(Partie.d.minute / 60.0, delta)
-	_projecteurs.visible = en_direct
+	allure = Partie.acceleration
+	_ambiance((Partie.d.minute + Partie._reste) / 60.0, delta)
+	for k in _projecteurs:
+		_projecteurs[k].visible = en_direct[k]
+	for id in _ecrans:
+		_ecrans[id].visible = en_direct.get(id.get_slice(":", 0), id.begins_with("regie") and _en_direct())
 	var puls := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 260.0)
 	_mat_fantome.set_shader_parameter("force", 0.16 + 0.05 * puls)
 	_mat_choisi.set_shader_parameter("force", 0.62 + 0.30 * puls)
@@ -889,16 +1132,26 @@ func _process(delta: float) -> void:
 	while billets.size() > 0 and billets[0].t > 2.4:
 		billets.pop_front()
 	quartier.rouler(delta * allure)
-	if allure <= 0.0:
-		return
 	_temps += delta * allure
+	_foule.clear()
+	for l in [gens.values(), visiteurs, [invite]]:
+		for p in l:
+			if is_instance_valid(p) and not p.dehors:
+				_foule.append(p)
 	_vie_accueil(delta)
 	_vie_de_bureau(delta)
 	_barres()
+	_panoramique()
+	_petit_dejeuner()
+	for p in passants:            # des gens se promènent sur le quai
+		if not p.occupe():
+			p.position.y = RUE
+			p._chemin = PackedVector3Array([Vector3(110.0 if p.position.x < 30.0 else -50.0, RUE, p.position.z)])
+			p.jouer("marche")
 	var tous: Array = gens.values()
 	tous.append_array(visiteurs)
 	batiment.animer(tous, delta * maxf(1.0, allure))
-	for id in gens:      # un journaliste arrivé à son véhicule : il démarre
+	for id in gens:      # un reporter arrivé à son véhicule : il démarre
 		var p: Personnage = gens[id]
 		if p.etat.begins_with("van:") and p.dehors:
 			_van_part("parking:" + p.etat.get_slice(":", 1))
@@ -926,18 +1179,23 @@ func _lumiere() -> void:
 
 
 ## Cônes de lumière au-dessus du plateau, pendant le direct.
-func _faisceaux() -> void:
+func _faisceaux_en() -> Dictionary:
+	return {"studio": [Vector3(7.6, 0, 13.6), Color.WHITE], "emissions": [Vector3(55.6, 0, 2.4), Color("dcc4ff")]}
+
+
+func _faisceaux(cle: String) -> void:
+	var c: Vector3 = _faisceaux_en()[cle][0]
 	var m := Maquette.new()
-	for q in [[4.6, 13.6], [7.6, 13.6], [10.6, 13.6]]:
-		var haut := Vector3(q[0] * 0.75 + 1.9, 5.2, 15.8)
+	for x in [-3.0, 0.0, 3.0]:
+		var haut := c + Vector3(x * 0.75, 5.2, 2.2)
 		for i in 14:
 			var a := TAU * i / 14.0
 			var b := TAU * (i + 1) / 14.0
-			m._tri(haut, Vector3(q[0] + cos(b) * 1.5, 0.1, q[1] + 1.2 + sin(b) * 1.5), Vector3(q[0] + cos(a) * 1.5, 0.1, q[1] + 1.2 + sin(a) * 1.5), Vector3.UP, Vector3.UP, Vector3.UP, Color.WHITE, Color.BLACK, Color.BLACK)
-	_mat_projo = Maquette.matiere(Quartier.CODE_HALO)
-	_mat_projo.set_shader_parameter("force", 0.32)
-	_projecteurs = m.poser(self, _mat_projo, false)
-	_projecteurs.visible = false
+			m._tri(haut, c + Vector3(x + cos(b) * 1.5, 0.1, 1.2 + sin(b) * 1.5), c + Vector3(x + cos(a) * 1.5, 0.1, 1.2 + sin(a) * 1.5), Vector3.UP, Vector3.UP, Vector3.UP, _faisceaux_en()[cle][1], Color.BLACK, Color.BLACK)
+	var mat := Maquette.matiere(Quartier.CODE_HALO)
+	mat.set_shader_parameter("force", 0.32)
+	_projecteurs[cle] = m.poser(self, mat, false)
+	_projecteurs[cle].visible = false
 
 
 ## La caméra dit jusqu'où les ombres sont utiles.
@@ -969,6 +1227,8 @@ func _ambiance(h: float, delta: float) -> void:
 	var nuit := clampf(maxf((6.6 - h) / 1.4, (h - 18.0) / 1.6), 0.0, 1.0)
 	var soleil := lerpf(a[2], b[2], t)
 	var ciel := lerpf(a[4], b[4], t)
+	var cs := _soleil.light_color.srgb_to_linear() * soleil
+	var cc := _env.ambient_light_color.srgb_to_linear() * ciel
 	if _ombres:
 		# Avec les ombres (Godot 4.2 et plus), le soleil est dessiné dans une deuxième passe :
 		# on répartit la même lumière totale entre les deux passes.
@@ -978,7 +1238,7 @@ func _ambiance(h: float, delta: float) -> void:
 		soleil = pow(total * (1.0 - part), 2.2) / 0.79
 	_soleil.light_energy = soleil
 	_env.ambient_light_energy = ciel
-	_env.background_color = Color("93b553").lerp(Color("26345a"), nuit)
+	_env.background_color = Color("a7a49b").lerp(Color("1d2745"), nuit)
 	var ouvert := h >= 5.9 and h < 22.6
 	var chaud := Vector3(1.0, 0.92, 0.78)
 	var froid := Vector3(0.78, 0.88, 1.0)
@@ -990,14 +1250,14 @@ func _ambiance(h: float, delta: float) -> void:
 			var f := lerpf(0.06, 0.85, nuit) if ouvert else 0.05
 			if cle == "accueil" or cle == "couloir":
 				f = lerpf(0.06, 0.75, nuit) if ouvert else 0.18
-			if cle == "studio":
-				f = maxf(f * 0.95, 0.34) + (0.42 if en_direct else 0.0)
-			_lueurs[cle] = _lueurs[cle].lerp((Vector3(0.94, 0.96, 1.0) if cle == "studio" else froid if cle in ["technique", "regie", "montage"] else chaud) * f, k)
+			if en_direct.has(cle):
+				f = maxf(f * 0.95, 0.34) + (0.42 if en_direct[cle] else 0.0)
+			_lueurs[cle] = _lueurs[cle].lerp((Vector3(0.94, 0.96, 1.0) if en_direct.has(cle) else froid if cle in ["technique", "regie", "montage"] else chaud) * f, k)
 		if _matieres.has(cle):
 			_matieres[cle].set_shader_parameter("lueur", _lueurs[cle])
 		for m in batiment.matieres.get(cle, []):
 			m.set_shader_parameter("lueur", _lueurs[cle])
-	quartier.nuit(nuit)
+	quartier.nuit(nuit, _soleil.basis.z, Vector3(cs.r, cs.g, cs.b), Vector3(cc.r, cc.g, cc.b))
 
 
 # ---------------------------------------------------------------- Ce que touche le doigt
@@ -1010,12 +1270,8 @@ func _au_sol(cam: Camera3D, ecran: Vector2, y: float) -> Vector3:
 
 ## Quelle salle se trouve sous ce point de l'écran ? "" si aucune.
 func salle_sous(cam: Camera3D, ecran: Vector2) -> String:
-	var p := _au_sol(cam, ecran, 1.6)            # d'abord les toits des salles fermées
+	var p := _au_sol(cam, ecran, 0.4)
 	var s := Batiment.salle_en(p.x, p.z)
-	if batiment.toits.has(s):
-		return s
-	p = _au_sol(cam, ecran, 0.4)
-	s = Batiment.salle_en(p.x, p.z)
 	return s if Donnees.SALLES.has(s) else ""
 
 
@@ -1028,7 +1284,7 @@ func place_sous(cam: Camera3D, ecran: Vector2, cle: String) -> String:
 		var id := "%s:%d" % [cle, i]
 		for r in emprise(id):
 			var q := Vector2(clampf(p.x, r.position.x, r.end.x), clampf(p.z, r.position.y, r.end.y))
-			var d := q.distance_to(Vector2(p.x, p.z)) + (0.1 if Donnees.modele(Partie.place(id)[0]) == "plateau" else 0.0)
+			var d := q.distance_to(Vector2(p.x, p.z)) + (0.1 if Donnees.modele(Partie.place(id)[0]) in ["plateau", "debat"] else 0.0)
 			if d < note:
 				note = d
 				mieux = id

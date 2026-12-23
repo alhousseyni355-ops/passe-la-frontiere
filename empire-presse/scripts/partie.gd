@@ -2,14 +2,17 @@ extends Node
 ## Les règles du jeu. Ce fichier ne dessine rien : il fait avancer le temps, travailler l'équipe et compter l'argent.
 ## Monde (la 3D) et Interface (les menus) lisent "d" et écoutent les signaux.
 
+const ACHATS := ["Matériel", "Recrutement", "Formation"]      # choisis par le joueur, à part des frais de tous les jours
+const STUDIO := ["journaliste", "cameraman"]        # ils vont en studio pour l'antenne, et en salle de pause le reste du temps
+const HEURES_OUVERTES := (Donnees.FERMETURE - Donnees.OUVERTURE) / 60.0
+
 signal message(texte: String, genre: String, salle: String)      # genre : "info", "bien", "alerte", "direct"
 signal changement                                                # un montant, une liste ou une salle a changé
 signal evenement(nom: String, infos: Dictionary)                 # pour les animations
 
-var fichier := "user://empire_presse_2.sav"
+var fichier := "user://empire_presse_3.sav"
 var d := {}
-var vitesse := 1                 # 0 = pause, 1, 2 ou 3
-var en_attente := false          # vrai pendant qu'une fenêtre bloque le temps
+var acceleration := 1.0          # pour les essais seulement : dans le jeu, une minute dure toujours une seconde
 var active := false
 var absence := {}                # ce qui s'est passé pendant que le jeu était fermé
 var s := {}                      # totaux des effets des meubles (recalculés à chaque changement)
@@ -30,29 +33,20 @@ func _ready() -> void:
 func nouvelle_partie(graine := -1) -> void:
 	if graine >= 0:
 		_al.seed = graine
-	d = {"version": 3, "jour": 1, "minute": 7 * 60 + 40, "argent": float(Donnees.ARGENT_DEPART), "rep": 6.0, "abonnes": 0.0, "salles": {}, "meubles": {}, "pannes": {}, "equipe": [], "candidats": {},
-		"reportages": [], "grille": ["rediffusion", "rediffusion", "rediffusion", "rediffusion", "rediffusion", "rediffusion"], "fidelite": {}, "sujets": [], "sujet": -1,
-		"recettes": {}, "depenses": {}, "histo": [], "audience": 300.0, "pic": 0.0, "record": 0.0, "note": 0.0, "sponsors": [], "commandes": [], "occasions": [], "prochaine": 0, "boosts": [], "invite": "",
+	d = {"version": 4, "jour": 1, "minute": Donnees.DEBUT, "argent": float(Donnees.ARGENT_DEPART), "rep": 6.0, "abonnes": 0.0, "meubles": {}, "pannes": {}, "equipe": [], "candidats": {},
+		"reportages": [], "grille": ["rediffusion", "rediffusion", "rediffusion", "debat", "debat"], "fidelite": {}, "sujets": [], "sujet": -1,
+		"recettes": {}, "depenses": {}, "heure_r": {}, "heure_p": {}, "histo": [], "audience": 0.0, "pic": 0.0, "record": 0.0, "note": 0.0, "sponsors": [], "marches": [], "occasions": [], "prochaine": 0, "boosts": [], "invite": "",
 		"journaux": 0, "tuto": 0, "missions": [], "suite": 0, "compteurs": {}, "jour_c": {}, "objectif": {}, "clients": 0.0, "marketing": 0, "dernier": "", "n": 1, "sauve": 0, "heure_max": 0, "vus": 0.0}
 	for cle in Donnees.DEPART:
-		d.salles[cle] = true
 		for i in Donnees.DEPART[cle]:
 			d.meubles["%s:%d" % [cle, i]] = Donnees.DEPART[cle][i]
-	for e in Donnees.EQUIPE_DEPART:
-		_ajouter_employe(_profil(metier_de(e[0]), e[1]), e[0])
-	for e in d.equipe:
-		e.etat = "poste"
-		if e.metier == "journaliste":
-			e.fin = temps() + _al.randi_range(10, 40)
 	_nouveaux_sujets()
 	_missions_suivantes()
-	d.prochaine = temps() + 200
-	for i in 2:
-		_ajouter_reportage(d.equipe[1 + i], 0.34 + i * 0.05)
+	d.prochaine = temps() + 150
 	_calculer()
 	_objectif_du_jour()
 	active = true
-	vitesse = 1
+	_reste = 0.0
 	absence = {}
 
 
@@ -77,12 +71,11 @@ func charger() -> bool:
 		return false
 	var f := FileAccess.open(fichier, FileAccess.READ)
 	var v = f.get_var() if f and f.get_length() > 8 else null
-	if typeof(v) != TYPE_DICTIONARY or v.get("version", 0) != 3:
+	if typeof(v) != TYPE_DICTIONARY or v.get("version", 0) != 4:
 		return false
 	d = v
 	_calculer()
 	active = true
-	vitesse = 1
 	_retour()
 	return true
 
@@ -94,7 +87,7 @@ func _retour() -> void:
 	var vrai: int = ici - maxi(d.sauve, d.heure_max)
 	d.sauve = ici
 	d.heure_max = maxi(d.heure_max, ici)
-	if vrai < 60:
+	if vrai < 60 or guide_bloque():
 		return
 	simuler_absence(vrai)
 
@@ -134,10 +127,13 @@ func est_ouvert() -> bool:
 	return d.minute >= Donnees.OUVERTURE and d.minute < Donnees.FERMETURE
 
 
+## Pendant le guide, l'horloge attend que le studio soit prêt et que le premier reporter soit parti.
+func guide_bloque() -> bool:
+	return not d.is_empty() and d.tuto < Donnees.TUTO_LIBRE
+
+
 func rythme() -> float:
-	if vitesse == 0 or en_attente:
-		return 0.0
-	return (Donnees.RYTHME_JOUR if est_ouvert() else Donnees.RYTHME_NUIT) * vitesse
+	return 0.0 if guide_bloque() else Donnees.RYTHME * acceleration
 
 
 func _process(delta: float) -> void:
@@ -168,14 +164,17 @@ func avancer() -> void:
 		Donnees.OUVERTURE: _matin()
 		510: _conference()
 		480: _aide()
-		Donnees.FERMETURE: _soir()
-	_antenne(m)
 	if est_ouvert():
+		_antenne(m)
 		_accueil()
 		_equipe(m)
 		_occasions()
 		if m % 10 == 0:
 			_dix_minutes(m)
+	if m % 60 == 0 and m > Donnees.OUVERTURE and m <= Donnees.FERMETURE:
+		_heure()
+	if m == Donnees.FERMETURE:
+		_soir()
 	if m % 5 == 0:
 		_verifier_missions()
 
@@ -209,9 +208,41 @@ func gagner(n: float, poste: String) -> void:
 	d.compteurs.total_r = d.compteurs.get("total_r", 0.0) + n
 
 
-## Bénéfice de la journée en cours.
+## Recette ou dépense de tous les jours : mise de côté, puis comptée au changement d'heure.
+func cumuler(n: float, poste: String) -> void:
+	var t: Dictionary = d.heure_r if n >= 0.0 else d.heure_p
+	t[poste] = t.get(poste, 0.0) + absf(n)
+
+
+## Toutes les heures, de 7h à 22h : les recettes de l'heure entrent en caisse, les frais de l'heure sont payés.
+func _heure() -> void:
+	var c := charges()
+	for k in c:
+		cumuler(-c[k] / HEURES_OUVERTES, k)
+	var r := roundf(somme(d.heure_r))
+	var p := roundf(somme(d.heure_p))
+	for k in d.heure_r:
+		gagner(d.heure_r[k], k)
+	for k in d.heure_p:
+		depenser(d.heure_p[k], k)
+	d.argent = roundf(d.argent)
+	_signale("heure", {"r": r, "p": p, "net": r - p, "detail": d.heure_r})
+	d.heure_r = {}
+	d.heure_p = {}
+	_change()
+
+
+## Bénéfice de la journée en cours : recettes moins frais. Les achats du joueur n'y comptent pas ;
+## la nuit, il est à zéro.
 func net_du_jour() -> float:
-	return somme(d.recettes) - somme(d.depenses)
+	return somme(d.recettes) - somme(d.depenses) + achats_du_jour()
+
+
+func achats_du_jour() -> float:
+	var n := 0.0
+	for k in ACHATS:
+		n += d.depenses.get(k, 0.0)
+	return n
 
 
 func depenser(n: float, poste: String) -> void:
@@ -268,10 +299,6 @@ func niveau(id: String) -> int:
 	return d.meubles.get(id, 0)
 
 
-func ouverte(cle: String) -> bool:
-	return d.salles.has(cle)
-
-
 ## Prix de la prochaine étape d'un meuble (0 = déjà au maximum).
 func prix_meuble(id: String) -> int:
 	var n := niveau(id)
@@ -286,7 +313,7 @@ func rang_meuble(id: String) -> int:
 
 func construire(id: String) -> bool:
 	var p := prix_meuble(id)
-	if p == 0 or not peut(p) or rang() < rang_meuble(id) or not ouverte(id.get_slice(":", 0)):
+	if p == 0 or not peut(p) or rang() < rang_meuble(id):
 		return false
 	depenser(p, "Matériel")
 	d.meubles[id] = niveau(id) + 1
@@ -294,20 +321,6 @@ func construire(id: String) -> bool:
 	_calculer()
 	_signale("meuble", {"id": id, "niveau": d.meubles[id]})
 	d.dernier = "%s : %s" % [Donnees.MEUBLES[place(id)[0]].nom, Donnees.NIVEAUX[d.meubles[id]].to_lower()]
-	_verifier_missions()
-	_change()
-	return true
-
-
-func ouvrir_salle(cle: String) -> bool:
-	var i: Dictionary = Donnees.SALLES[cle]
-	if ouverte(cle) or not peut(i.prix) or rang() < i.rang:
-		return false
-	depenser(i.prix, "Travaux")
-	d.salles[cle] = true
-	_calculer()
-	_signale("salle", {"salle": cle})
-	_dire("%s : la salle est ouverte" % i.nom, "bien", cle)
 	_verifier_missions()
 	_change()
 	return true
@@ -327,7 +340,7 @@ func _calculer() -> void:
 		var f := 1.0
 		if m.has("metier"):
 			f = rendement(id)
-			if m.metier in ["presentateur", "cadreur"]:
+			if m.metier in ["journaliste", "cameraman"]:
 				f = 0.45 + 0.55 * f
 		for e in m.effets:
 			if e in ["vitesse", "clients", "terrain"]:
@@ -387,7 +400,7 @@ func _ajouter_employe(p: Dictionary, id: String) -> Dictionary:
 	for x in d.equipe:
 		if x.poste == id:
 			pris.append(x.rang)
-	e.merge({"id": _id(), "poste": id, "rang": 1 if pris.has(0) else 0, "energie": 100.0, "etat": "maison", "fin": 0, "van": "", "depuis": d.jour})
+	e.merge({"id": _id(), "poste": id, "rang": 1 if pris.has(0) else 0, "energie": 100.0, "etat": "maison", "fin": 0, "van": "", "mission": 0, "depuis": d.jour})
 	d.equipe.append(e)
 	return e
 
@@ -445,9 +458,9 @@ func embaucher(metier: String, i: int, id: String) -> bool:
 	depenser(prix_embauche(c), "Recrutement")
 	var e := _ajouter_employe(c, id)
 	d.candidats.erase(metier)
-	if est_ouvert():
-		e.etat = "poste"
-		e.fin = temps() + 45
+	if est_ouvert() and metier != "reporter":      # un reporter attend chez lui qu'on l'envoie
+		e.etat = "pause" if metier in STUDIO and not _antenne_proche(e, d.minute) else "poste"
+		e.fin = temps() + (30 if e.etat == "poste" else 0)
 	_calculer()
 	_signale("embauche", {"id": e.id})
 	_dire("%s rejoint l'équipe" % e.nom, "bien", id.get_slice(":", 0))
@@ -483,17 +496,16 @@ func former(id: int) -> bool:
 
 
 func _matin() -> void:
-	d.recettes = {}
-	d.depenses = {}
-	d.pic = 0.0
 	d.jour_c = {}
 	d.candidats = {}
 	for e in d.equipe:
 		e.energie = 100.0
-		e.etat = "poste"
 		e.van = ""
-		if e.metier == "journaliste":
-			e.fin = temps() + _al.randi_range(20, 60)
+		if e.metier == "reporter":
+			continue
+		# Les journalistes et les caméramans commencent par le petit déjeuner, en salle de pause
+		e.etat = "pause" if e.metier in STUDIO and not _antenne_proche(e, d.minute) else "poste"
+		e.fin = temps()
 	var t := temps()
 	d.reportages = d.reportages.filter(func(r): return t - r.temps < 2880)
 	_nouveaux_sujets()
@@ -504,41 +516,43 @@ func _matin() -> void:
 	_change()
 
 
+## 22h : tout le monde rentre. Les compteurs du jour et l'antenne repartent de zéro jusqu'au matin.
 func _soir() -> void:
 	for e in d.equipe:
+		if e.etat in ["terrain", "ecrit", "livre"]:      # personne ne perd son travail
+			_finir_mission(e)
 		e.etat = "maison"
 		e.van = ""
 	d.occasions = []
-	_payer_charges()
 	_imprimer()
-	var r := {"jour": d.jour, "r": somme(d.recettes), "p": somme(d.depenses), "pic": d.pic, "rep": d.rep}
+	var frais: float = somme(d.depenses) - achats_du_jour()
+	var r := {"jour": d.jour, "r": somme(d.recettes), "p": frais, "achats": achats_du_jour(), "pic": d.pic, "rep": d.rep}
 	r.net = r.r - r.p
 	d.histo.append(r)
 	if d.histo.size() > 14:
 		d.histo.pop_front()
+	d.recettes = {}
+	d.depenses = {}
+	d.pic = 0.0
+	d.audience = 0.0
+	d.note = 0.0
 	for e in d.equipe:       # on progresse un peu chaque jour
 		if e.talent < 5.0:
-			e.talent = minf(5.0, e.talent + 0.03)
+			e.talent = minf(5.0, e.talent + 0.05)
 	for k in Donnees.EMISSIONS:
 		d.fidelite[k] = maxf(0.0, d.fidelite.get(k, 0.0) - (0.0 if d.grille.has(k) else 0.10))
 	_signale("soir", r)
 	_change()
 
 
-## Ce que coûtera la fin de la journée (à 22h) : {poste: montant}
+## Frais d'une journée, payés un peu à chaque heure : {poste: montant}
 func charges() -> Dictionary:
 	var f: float = 1.0 + s.economie / 100.0
 	var paie := 0.0
 	for e in d.equipe:
 		paie += e.salaire
 	return {"Salaires": roundf(paie * (1.0 + s.economie / 250.0)), "Électricité": roundf(s.niveaux * 900.0 * f), "Internet": roundf((4000.0 + d.abonnes * 0.4) * f),
-		"Entretien": roundf((d.salles.size() * 2500.0 + d.meubles.size() * 500.0) * f)}
-
-
-func _payer_charges() -> void:
-	var c := charges()
-	for k in c:
-		depenser(c[k], k)
+		"Entretien": roundf((d.meubles.size() * 1500.0) * f)}
 
 
 ## Le jeu n'a pas de défaite : si la caisse est vide, le fonds d'aide à la presse la remet à flot.
@@ -552,46 +566,125 @@ func _aide() -> void:
 
 func _equipe(m: int) -> void:
 	var t := temps()
-	for e in d.equipe:
-		if e.etat == "maison" or t < e.fin:
+	for e in d.equipe.duplicate():
+		if e.metier in STUDIO:
+			var veut := "poste" if _antenne_proche(e, m) else "pause"
+			if e.etat != veut:
+				e.etat = veut
+				_signale(veut, {"id": e.id})
+		elif e.metier == "reporter":
+			if e.etat != "maison" and t >= e.fin:
+				_reporter(e, t)
+		elif e.etat == "maison" or t < e.fin:
 			continue
-		if e.etat == "pause":
+		elif e.etat == "pause":
 			e.energie = 100.0
 			e.etat = "poste"
 			e.fin = t + 30
 			_signale("poste", {"id": e.id})
+		elif e.energie < 38.0 and m < 1230:
+			_pause(e)
+	if _muet and m % 20 == 0 and m < 1140:      # pendant une absence, les reporters travaillent seuls
+		for e in reporters_libres():
+			envoyer([e.id])
+
+
+## Passe-t-il à l'antenne maintenant, ou très bientôt ? (le temps de venir de la salle de pause)
+func _antenne_proche(e: Dictionary, m: int) -> bool:
+	var salle: String = e.poste.get_slice(":", 0)
+	return programme(m).salle == salle or programme(m + (32 if salle == "emissions" else 20)).salle == salle
+
+
+# ---- Les reporters : ils ne viennent que lorsqu'on les envoie
+
+func reporters() -> Array:
+	return d.equipe.filter(func(e): return e.metier == "reporter")
+
+
+func reporters_libres() -> Array:
+	return reporters().filter(func(e): return e.etat == "maison" and e.energie >= 25.0)
+
+
+## Les reporters partent entre 6h et 20h, pour être rentrés avant la nuit.
+func heure_d_envoi() -> bool:
+	return d.minute >= Donnees.OUVERTURE and d.minute < 1200
+
+
+## Envoie des reporters sur le terrain. mission : 0 pour un reportage, sinon le numéro du marché.
+func envoyer(ids: Array, mission := 0, duree := 0.0, urgent := false) -> bool:
+	if not heure_d_envoi():
+		return false
+	var partis := 0
+	for id in ids:
+		var e = employe(id)
+		if e == null or e.metier != "reporter" or e.etat != "maison":
 			continue
-		if e.metier != "journaliste":
-			if e.energie < 38.0 and m < 1230:
-				_pause(e)
-			continue
-		var v: float = (1.0 + _effet(e.poste, "vitesse") / 100.0) * efficacite(e)
-		match e.etat:
-			"poste":
-				if e.energie < 30.0:
-					_pause(e)
-				elif m < 1190:
-					e.etat = "terrain"
-					e.van = _van_libre()
-					var f: float = 1.0 + (_effet(e.van, "terrain") / 100.0 if e.van != "" else -0.1)
-					e.fin = t + int(_al.randi_range(75, 125) / f)
-					_signale("terrain", {"id": e.id, "van": e.van})
-			"terrain":
+		e.etat = "terrain"
+		e.mission = -1 if urgent else mission
+		e.van = _van_libre()
+		var f: float = 1.0 + (_effet(e.van, "terrain") / 100.0 if e.van != "" else -0.1)
+		e.debut = temps()
+		e.fin = temps() + int((duree if duree > 0.0 else _al.randf_range(60, 100)) / f)
+		partis += 1
+		if mission == 0:
+			compte("envois")
+		_signale("envoi", {"id": e.id, "van": e.van})
+	if partis > 0:
+		_verifier_missions()
+		_change()
+	return partis > 0
+
+
+## Étape suivante d'un reporter : terrain -> écrit à son bureau -> donne son travail aux imprimeurs -> s'en va.
+func _reporter(e: Dictionary, t: int) -> void:
+	match e.etat:
+		"terrain":
+			e.energie = maxf(0.0, e.energie - 14.0)
+			_signale("retour", {"id": e.id, "van": e.van})
+			e.van = ""
+			e.debut = t
+			if e.mission > 0:
+				_rendre_marche(e)
+				e.etat = "livre"
+				e.fin = t + 14
+			else:
 				e.etat = "ecrit"
-				_signale("retour", {"id": e.id, "van": e.van})
-				e.van = ""
-				e.energie = maxf(0.0, e.energie - 14.0)
-				e.fin = t + int(38.0 / v)
-			"ecrit":
-				e.etat = "poste"
-				e.fin = t + int(26.0 / v)
-				var q: float = 0.20 + e.talent * 0.07 + niveau(e.poste) * 0.03 + (s.conseil + s.fonds) / 100.0 * 0.38 + _al.randf_range(-0.05, 0.05)
-				_ajouter_reportage(e, q)
+				e.fin = t + 12 + int(20.0 / ((1.0 + _effet(e.poste, "vitesse") / 100.0) * efficacite(e)))
+		"ecrit":
+			e.etat = "livre"
+			e.debut = t
+			e.fin = t + 30
+			_signale("livre", {"id": e.id, "vers": imprimante()})
+		"livre":
+			_finir_mission(e)
+			e.etat = "maison"
+			_signale("fini", {"id": e.id})
+			_change()
+
+
+## Le travail du reporter arrive chez les imprimeurs : il peut passer au journal télévisé et dans le journal papier.
+func _finir_mission(e: Dictionary) -> void:
+	if e.mission > 0:
+		if e.etat == "terrain":
+			_rendre_marche(e)
+	else:
+		var q: float = 0.24 + e.talent * 0.07 + niveau(e.poste) * 0.03 + (s.conseil + s.fonds) / 100.0 * 0.38 + _al.randf_range(-0.05, 0.05) + (0.22 if e.mission < 0 else 0.0)
+		_ajouter_reportage(e, q)
+	e.mission = 0
+
+
+## Où les reporters donnent leur travail : l'imprimante du journal TV, sinon la machine du journal papier.
+func imprimante() -> String:
+	for m in ["imprimante", "presse", "pliage"]:
+		for id in d.meubles:
+			if place(id)[0] == m:
+				return id
+	return ""
 
 
 func _pause(e: Dictionary) -> void:
 	e.etat = "pause"
-	e.fin = temps() + (28 if ouverte("pause") else 50)
+	e.fin = temps() + 28
 	_signale("pause", {"id": e.id})
 
 
@@ -634,7 +727,7 @@ func visites_par_heure() -> float:
 
 
 func prix_annonce() -> float:
-	return 2300.0 * (1.0 + d.rep / 45.0)
+	return 4200.0 * (1.0 + d.rep / 45.0)
 
 
 func _accueil() -> void:
@@ -642,9 +735,9 @@ func _accueil() -> void:
 	if d.clients >= 1.0:
 		d.clients -= 1.0
 		var n := snappedf(prix_annonce() * _al.randf_range(0.8, 1.2), 100)
-		gagner(n, "Petites annonces")
+		cumuler(n, "Petites annonces")
 		compte("visites")
-		_signale("client", {"montant": n})
+		_signale("client")
 	d.abonnes += abonnes_par_heure() / 60.0
 
 
@@ -653,7 +746,7 @@ func abonnes_par_heure() -> float:
 
 
 func recette_web() -> float:         # par heure
-	return d.abonnes * 1.1
+	return d.abonnes * 2.4
 
 
 func demande_journaux() -> float:
@@ -699,17 +792,46 @@ func public_a(m: float) -> float:
 	return 0.03
 
 
-## Ce qui passe à l'antenne à la minute m : {genre, cle, nom, debut, fin, case}
+## Il y a quelqu'un pour occuper ce meuble ?
+func occupe(m: String, salle: String) -> bool:
+	for e in d.equipe:
+		if e.poste.begins_with(salle + ":") and place(e.poste)[0] == m:
+			return true
+	return false
+
+
+## Un journal demande une table et un journaliste.
+func jt_possible() -> bool:
+	return occupe("plateau", "studio")
+
+
+## Une émission demande, au studio des émissions, un journaliste à la table et un caméraman.
+func emission_possible() -> bool:
+	return occupe("debat", "emissions") and occupe("camera_e", "emissions")
+
+
+## Le prochain journal : {nom, heure}
+func prochain_jt() -> Dictionary:
+	for k in Donnees.JT:
+		if Donnees.JT[k].heure > d.minute:
+			return Donnees.JT[k]
+	return Donnees.JT.matin
+
+
+## Ce qui passe à l'antenne à la minute m : {genre, cle, nom, debut, fin, case, salle}
 func programme(m: int) -> Dictionary:
 	for k in Donnees.JT:
 		var h: int = Donnees.JT[k].heure
 		if m >= h and m < h + Donnees.DUREE_JT:
-			return {"genre": "jt", "cle": k, "nom": Donnees.JT[k].nom, "debut": h, "fin": h + Donnees.DUREE_JT, "case": -1}
+			if not jt_possible():
+				return {"genre": "creux", "cle": "rediffusion", "nom": "Pas de journal", "debut": 0, "fin": 0, "case": -1, "salle": ""}
+			return {"genre": "jt", "cle": k, "nom": Donnees.JT[k].nom, "debut": h, "fin": h + Donnees.DUREE_JT, "case": -1, "salle": "studio"}
 	for i in Donnees.CASES.size():
 		var h: int = Donnees.CASES[i]
 		if m >= h and m < h + Donnees.DUREE_EMISSION:
-			return {"genre": "emission", "cle": d.grille[i], "nom": Donnees.EMISSIONS[d.grille[i]].nom, "debut": h, "fin": h + Donnees.DUREE_EMISSION, "case": i}
-	return {"genre": "creux", "cle": "rediffusion", "nom": "Musique et rediffusions" if m >= Donnees.OUVERTURE else "Programme de nuit", "debut": 0, "fin": 0, "case": -1}
+			var cle: String = d.grille[i] if peut_programmer(d.grille[i]) else "rediffusion"
+			return {"genre": "emission", "cle": cle, "nom": Donnees.EMISSIONS[cle].nom, "debut": h, "fin": h + Donnees.DUREE_EMISSION, "case": i, "salle": "emissions" if cle != "rediffusion" else ""}
+	return {"genre": "creux", "cle": "rediffusion", "nom": "Musique" if m >= Donnees.OUVERTURE and m < Donnees.FERMETURE else "Nuit", "debut": 0, "fin": 0, "case": -1, "salle": ""}
 
 
 ## Les trois meilleurs reportages, pour le prochain journal.
@@ -733,14 +855,14 @@ func note_jt() -> float:
 	for i in 3:
 		q += (l[i].q if i < l.size() else 0.06) * [0.5, 0.3, 0.2][i]
 	var bonus: float = d.sujets[d.sujet].bonus if d.sujet >= 0 and d.sujet < d.sujets.size() else 0.0
-	return clampf(0.46 * q + 0.38 * note_studio() + 0.12 * talent("presentateur") + 0.06 * talent("redacteur") + bonus + (0.12 if d.invite != "" else 0.0), 0.02, 1.0)
+	return clampf(0.46 * q + 0.38 * note_studio() + 0.12 * talent("journaliste") + 0.06 * talent("redacteur") + bonus + (0.12 if d.invite != "" else 0.0), 0.02, 1.0)
 
 
 func note_emission(cle: String, case_: int) -> float:
 	var e: Dictionary = Donnees.EMISSIONS[cle]
 	if cle == "rediffusion":
 		return 0.07 + 0.05 * note_studio()
-	var n: float = e.note + 0.30 * note_studio() + 0.30 * s.idees / 100.0 + 0.10 * talent("presentateur") + 0.15 * d.fidelite.get(cle, 0.0)
+	var n: float = e.note + 0.30 * note_studio() + 0.30 * s.idees / 100.0 + 0.10 * talent("journaliste") + 0.15 * d.fidelite.get(cle, 0.0)
 	if case_ >= 0:
 		n *= 0.45 + 0.55 * e.gout[case_]
 		if d.grille.find(cle) < case_:
@@ -753,6 +875,10 @@ func audience_prevue(note: float, m: float) -> float:
 
 
 func peut_programmer(cle: String) -> bool:
+	return cle == "rediffusion" or emission_possible() and materiel_emission(cle)
+
+
+func materiel_emission(cle: String) -> bool:
 	var b: String = Donnees.EMISSIONS[cle].besoin
 	if b == "":
 		return true
@@ -767,7 +893,7 @@ func cout_emission(cle: String) -> int:
 
 
 func programmer(case_: int, cle: String) -> void:
-	if peut_programmer(cle):
+	if cle == "rediffusion" or materiel_emission(cle):
 		d.grille[case_] = cle
 		_verifier_missions()
 		_change()
@@ -780,15 +906,14 @@ func _antenne(m: int) -> void:
 			d.note = note_jt()
 			_signale("jt_debut", {"cle": p.cle, "nom": p.nom, "invite": d.invite})
 			_dire("%s : en direct !" % p.nom, "direct", "studio")
-		elif p.genre == "emission":
-			var c := cout_emission(p.cle)
-			if c > 0 and peut(c):
-				depenser(c, "Production")
-			elif c > 0:
-				p.cle = "rediffusion"
+		else:
+			cumuler(-cout_emission(p.cle), "Production")
 			d.note = note_emission(p.cle, p.case)
 			d.fidelite[p.cle] = minf(1.0, d.fidelite.get(p.cle, 0.0) + 0.08)
-			_signale("emission", {"cle": p.cle, "nom": p.nom})
+			if p.salle != "":
+				compte("emissions")
+				_dire("%s : en direct !" % p.nom, "direct", "emissions")
+			_signale("emission", {"cle": p.cle, "nom": p.nom, "salle": p.salle})
 		_change()
 	elif p.genre == "creux":
 		d.note = 0.05 + 0.05 * note_studio()
@@ -797,29 +922,32 @@ func _antenne(m: int) -> void:
 	for b in d.boosts:
 		if b.fin > t:
 			f *= b.f
-	d.audience = lerpf(d.audience, audience_prevue(d.note, m) * f, 0.18)
+	d.audience = lerpf(d.audience, audience_prevue(d.note, m) * f, 0.10)
 	d.pic = maxf(d.pic, d.audience)
 	d.record = maxf(d.record, d.audience)
-	gagner(recette_pub() * (0.3 if m < Donnees.OUVERTURE else 1.0), "Publicité")
-	if est_ouvert():
-		gagner(s.vente / 60.0, "Distributeurs")
-	gagner(recette_web() / 60.0, "Site et abonnés")
-	if p.genre == "jt" and p.fin == m + 1:
-		_fin_jt(p)
+	cumuler(recette_pub(), "Publicité")
+	cumuler(s.vente / 60.0, "Distributeurs")
+	cumuler(recette_web() / 60.0, "Site et abonnés")
+	if p.fin == m + 1:
+		if p.genre == "jt":
+			_fin_jt(p)
+		elif p.salle != "":
+			reputation(clampf((d.note * 100.0 - d.rep) * 0.02, -0.2, 0.5))
+			_signale("emission_fin", {"nom": p.nom, "audience": d.audience})
 
 
 func _fin_jt(p: Dictionary) -> void:
 	compte("jt")
-	var dr := clampf((d.note * 116.0 - 8.0 - d.rep) * 0.05, -0.8, 1.7)
+	var dr := clampf((d.note * 116.0 - 8.0 - d.rep) * 0.08, -0.8, 2.6)
 	reputation(dr)
 	for sp in d.sponsors:
-		gagner(sp.montant, "Sponsors")
+		cumuler(sp.montant, "Sponsors")
 		sp.reste -= 1
 	d.sponsors = d.sponsors.filter(func(x): return x.reste > 0)
 	d.invite = ""
 	# Les sujets montrés deviennent moins neufs
 	for r in meilleurs():
-		r.q *= 0.72
+		r.q *= 0.55
 	_dire("%s : %s téléspectateurs" % [p.nom, Donnees.nombre(d.audience)], "bien", "studio")
 	_signale("jt_fin", {"cle": p.cle, "nom": p.nom, "audience": d.audience, "note": d.note, "rep": dr})
 	_change()
@@ -874,8 +1002,10 @@ func faire_marketing() -> bool:
 
 func _dix_minutes(_m: int) -> void:
 	for e in d.equipe:
-		if e.etat in ["poste", "ecrit"]:
+		if e.etat == "poste":
 			e.energie = maxf(5.0, e.energie - 1.15)
+		elif e.metier in STUDIO or e.metier == "reporter" and e.etat == "maison":      # au repos
+			e.energie = minf(100.0, e.energie + 3.0)
 	_calculer()
 	# Pannes : plus il y a de matériel, plus il faut de techniciens
 	var t := temps()
@@ -922,22 +1052,15 @@ func _reparee(id: String, t: String) -> void:
 
 func _occasions() -> void:
 	var t := temps()
-	for c in d.commandes.duplicate():
-		if t >= c.fin:
-			d.commandes.erase(c)
-			gagner(c.montant, "Commandes")
-			compte("commandes")
-			_dire("Commande livrée à %s : +%s" % [c.nom, Donnees.francs(c.montant)], "bien", "montage" if ouverte("montage") else "studio")
-			_change()
 	var n: int = d.occasions.size()
 	d.occasions = d.occasions.filter(func(o): return o.fin > t)
 	if n != d.occasions.size():
 		_change()
-	if t < d.prochaine or _muet or d.minute < 480 or d.minute > 1240 or d.tuto < Donnees.TUTO.size():
+	if t < d.prochaine or _muet or d.minute < 480 or d.minute > 1200 or d.tuto < Donnees.TUTO.size():
 		return
-	d.prochaine = t + _al.randi_range(110, 220)
+	d.prochaine = t + _al.randi_range(80, 170)
 	if d.occasions.size() < 3:
-		proposer(["info", "info", "invite", "sponsor", "sponsor", "commande", "commande", "pic"][_al.randi() % 8])
+		proposer(["marche", "marche", "marche", "info", "info", "invite", "sponsor", "pic"][_al.randi() % 8] if d.compteurs.get("marches", 0) > 0 else "marche")
 
 
 func proposer(genre: String) -> void:
@@ -946,38 +1069,71 @@ func proposer(genre: String) -> void:
 		return
 	var r := recette_pub()
 	var qui: String = {"info": Donnees.ALERTES, "invite": Donnees.INVITES}.get(genre, Donnees.ANNONCEURS)[_al.randi() % 6]
-	var montant: float = {"sponsor": maxf(14000, r * _al.randf_range(35, 60)), "commande": maxf(45000, r * _al.randf_range(110, 190)), "info": -maxf(4000, r * 12), "invite": -maxf(9000, r * 25), "pic": 0.0}[genre]
-	d.occasions.append({"id": _id(), "genre": genre, "qui": qui, "texte": (o.texte % qui) if "%s" in o.texte else o.texte, "montant": snappedf(montant, 1000), "fin": temps() + o.duree, "duree": o.duree})
-	_signale("occasion", {"genre": genre})
+	var montant: float = {"sponsor": maxf(20000, r * _al.randf_range(25, 45)), "marche": 0.0, "info": 0.0, "invite": -maxf(12000, r * 20), "pic": 0.0}[genre]
+	var texte: String = (o.texte % qui) if "%s" in o.texte else o.texte
+	var plus := {"n": 1 if genre == "info" else 0, "heures": 0.0}      # reporters demandés, durée de la mission
+	if genre == "marche":
+		var l: Array = Donnees.MARCHES.filter(func(x): return x[1] <= maxi(1, reporters().size()))
+		var m: Array = l[_al.randi() % l.size()]
+		texte = (m[0] % qui) if "%s" in m[0] else m[0]
+		plus = {"n": m[1], "heures": m[2]}
+		montant = maxf(70000, r * _al.randf_range(80, 120)) * m[1] * m[2] / 1.5
+	d.occasions.append({"id": _id(), "genre": genre, "qui": qui, "texte": texte, "montant": snappedf(montant, 1000), "fin": temps() + o.duree, "duree": o.duree})
+	d.occasions.back().merge(plus)
+	_signale("occasion", {"id": d.occasions.back().id, "genre": genre})
 	_change()
+
+
+## Peut-on accepter ? Il faut l'argent, et assez de reporters libres pour partir.
+func acceptable(o: Dictionary) -> bool:
+	return (o.montant >= 0.0 or peut(-o.montant)) and (o.n == 0 or heure_d_envoi() and reporters_libres().size() >= o.n)
 
 
 func accepter(id: int) -> bool:
 	for o in d.occasions:
 		if o.id != id:
 			continue
-		if o.montant < 0.0 and not peut(-o.montant):
+		if not acceptable(o):
 			return false
 		d.occasions.erase(o)
 		if o.montant < 0.0:
 			depenser(-o.montant, "Production")
 		match o.genre:
+			"marche":
+				var l := reporters_libres().slice(0, o.n)
+				d.marches.append({"id": o.id, "titre": o.texte, "montant": o.montant, "n": o.n, "reste": o.n, "debut": temps(), "fin": temps() + int(o.heures * 60.0)})
+				envoyer(l.map(func(e): return e.id), o.id, o.heures * 60.0)
+				_dire("Marché accepté : %s" % ("ton reporter part" if o.n == 1 else "%d reporters partent" % o.n), "bien", "redaction")
 			"info":
-				d.boosts.append({"f": 1.6, "fin": temps() + 60})
+				d.boosts.append({"f": 1.5, "fin": temps() + 60})
 				reputation(0.8)
-				_ajouter_reportage({"nom": "Édition spéciale", "id": 0}, 0.72)
-				d.reportages.back().titre = o.qui
+				envoyer([reporters_libres()[0].id], 0, 45.0, true)
 			"pic": d.boosts.append({"f": 1.5, "fin": temps() + 60})
 			"invite": d.invite = o.qui
 			"sponsor":
 				d.sponsors.append({"nom": o.qui, "montant": o.montant, "reste": 9})
 				compte("sponsors")
-			"commande": d.commandes.append({"nom": o.qui, "montant": o.montant, "fin": temps() + 360})
 		_signale("accepte", {"genre": o.genre})
 		_verifier_missions()
 		_change()
 		return true
 	return false
+
+
+## Un reporter revient d'un marché. Quand toute l'équipe est rentrée, le client paie.
+func _rendre_marche(e: Dictionary) -> void:
+	for k in d.marches.duplicate():
+		if k.id != e.mission:
+			continue
+		k.reste -= 1
+		if k.reste <= 0:
+			d.marches.erase(k)
+			gagner(k.montant, "Marchés")
+			compte("marches")
+			reputation(0.7)
+			_dire("Marché terminé : +%s" % Donnees.francs(k.montant), "bien", "redaction")
+			_signale("marche_paye", {"montant": k.montant, "id": e.id})
+			_change()
 
 
 func refuser(id: int) -> void:
@@ -998,7 +1154,6 @@ func avancement(cle: String) -> float:
 					n = n + 1 if a == "meubles" else maxi(n, d.meubles[id])
 			return n
 		"equipe": return d.equipe.filter(func(e): return e.metier == b).size()
-		"salle": return 1.0 if ouverte(b) else 0.0
 		"programmes": return d.grille.filter(func(g): return g != "rediffusion").size()
 		"audience": return d.record
 		"audience_jour": return d.pic
@@ -1034,7 +1189,7 @@ func _verifier_missions() -> void:
 		gagner(t[3], "Missions")
 		_signale("tuto", {"texte": t[2], "gain": t[3], "fini": d.tuto >= Donnees.TUTO.size()})
 		if d.tuto >= Donnees.TUTO.size():
-			d.prochaine = temps() + 60
+			d.prochaine = temps() + 25
 		_change()
 	var o: Dictionary = d.objectif
 	if not o.is_empty() and not o.fait and avancement(o.cle) >= o.but:
@@ -1060,7 +1215,7 @@ func recuperer(i: int) -> bool:
 
 func _objectif_du_jour() -> void:
 	var g := snappedf(maxf(30000.0, recette_pub() * 70.0), 5000)
-	var j: int = d.equipe.filter(func(e): return e.metier == "journaliste").size()
+	var j: int = d.equipe.filter(func(e): return e.metier == "reporter").size()
 	var l := [{"cle": "jour:reportages", "but": maxi(3, j * 3), "texte": "Rapporte %d reportages aujourd'hui" % maxi(3, j * 3)}, {"cle": "jour:visites", "but": maxi(15, int(visites_par_heure() * 11)), "texte": "Reçois %d visiteurs aujourd'hui" % maxi(15, int(visites_par_heure() * 11))},
 		{"cle": "audience_jour", "but": int(snappedf(maxf(2000.0, d.record * 0.9), 100)), "texte": "Atteins %s téléspectateurs aujourd'hui" % Donnees.nombre(snappedf(maxf(2000.0, d.record * 0.9), 100))}]
 	d.objectif = l[_al.randi() % l.size()]

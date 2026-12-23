@@ -5,7 +5,7 @@ extends Node3D
 
 signal arrive
 
-const VITESSE := 2.8
+const VITESSE := 2.5
 const FOULEE := 1.75
 const PEAUX := ["5b3a29", "6b4230", "7a4b32", "8a5638", "96603f", "4a2e21", "7a4b32", "5b3a29", "c98f6b"]
 const TISSUS := ["e4572e", "2e86ab", "f2b134", "3f8f5a", "a23b72", "e9e4d8", "3d5a80", "ee8b60", "2f9c95", "7b4fa3", "c0392b", "1f9e89", "d95f9b"]
@@ -14,11 +14,11 @@ const REGIONS := ["peau", "blanc", "noir", "levre", "cheveux", "haut", "hautF", 
 # Tenue de chaque métier : habit homme, habit femme, accessoires, couleurs
 const TENUES := {
 	"hote": ["costumeH", "costumeF", ["badge"], {"haut": "2f6fd6", "hautF": "2558ad", "bas": "26324a"}],
-	"journaliste": ["reporterH", "reporterF", [], {}],
+	"reporter": ["chemiseH", "chemiseF", ["badge"], {"haut": "6fb1df", "bas": "a98a5e"}],
 	"redacteur": ["chemiseH", "chemiseF", ["lunettes"], {"haut": "f0ede4", "bas": "3c3c46"}],
-	"presentateur": ["costumeH", "costumeF", [], {"haut": "1d2f5c", "hautF": "15244a", "bas": "1d2f5c"}],
-	"cadreur": ["travailH", "travailF", ["casquette"], {"haut": "8fa6cc", "bas": "33415f"}],
-	"realisateur": ["poloH", "poloF", ["casque"], {"haut": "ff7a1a", "bas": "2a2f3d"}],
+	"journaliste": ["costumeH", "costumeF", [], {"haut": "1d2f5c", "hautF": "15244a", "bas": "1d2f5c"}],
+	"cameraman": ["reporterH", "reporterF", ["casquette"], {"haut": "f0ede4", "gilet": "ff7a1a", "giletF": "d95f0a", "bas": "33415f"}],      # gilet orange
+	"realisateur": ["poloH", "poloF", ["casque"], {"haut": "b3202c", "bas": "2a2f3d"}],
 	"technicien": ["travailH", "travailF", ["casque"], {"haut": "2f9c95", "bas": "23766f"}],
 	"monteur": ["poloH", "poloF", ["casque"], {"haut": "7b4fa3", "bas": "26324a"}],
 	"commercial": ["costumeH", "costumeF", [], {"haut": "4a5364", "hautF": "3a4252", "bas": "4a5364"}],
@@ -81,6 +81,8 @@ var _fige := 0
 var _fondu := 1.0
 var _image := 0
 var _porte := false
+var devie := false              # vient de s'écarter de quelqu'un
+var _verifie := 0.0
 
 
 static func _ouvrir() -> void:
@@ -147,7 +149,7 @@ static func apparence(o: Dictionary) -> Array:
 		habit = t[1] if femme else t[0]
 		acc = t[2].duplicate()
 		c.merge(t[3], true)
-		if metier == "presentateur" and femme:
+		if metier == "journaliste" and femme:
 			c.merge({"haut": "c0273a", "hautF": "8d1823", "bas": "26324a"}, true)
 	else:
 		habit = (["robeF", "pagneF", "chemiseF", "poloF", "pagneF"] if femme else ["chemiseH", "poloH", "boubouH", "poloH", "costumeH"])[g % 5]
@@ -161,7 +163,7 @@ static func apparence(o: Dictionary) -> Array:
 	var noms := ["teteF" if femme else "teteH", "c_" + cheveux, "h_" + habit]
 	for a in acc:
 		noms.append("a_" + a)
-	for a in ["dossier", "tasse"] + ({"cadreur": ["camera"], "journaliste": ["micro"], "agent": ["balai"]}.get(metier, [])):
+	for a in ["dossier", "tasse"] + ({"reporter": ["micro"], "agent": ["balai"]}.get(metier, [])):
 		noms.append("a_" + a)
 	return [noms, c]
 
@@ -256,9 +258,17 @@ func _process(delta: float) -> void:
 			else:
 				position += v / l * reste
 				reste = 0.0
+		if _chemin.size() > 0 and not infos.has("fixe"):
+			monde.ecarter(self, delta)
+			_verifie -= delta
+			if devie and _verifie <= 0.0:      # après un écart, on vérifie qu'aucun meuble n'est sur la route
+				_verifie = 0.25
+				devie = false
+				if _chemin.size() > 0 and not monde._ligne_libre(position, _chemin[0]) and monde.libre(monde._case(position)):
+					_chemin = monde.chemin(position, _but.p)
 		position.y = lerpf(position.y, monde.hauteur(position.x, position.z), 0.3)
 		_temps += delta * a * VITESSE / FOULEE * float(_f[0].clips[clip][2])
-		if _chemin.is_empty():
+		if _chemin.is_empty() and not _but.is_empty() and position.distance_to(_but.p) < 3.0:
 			_poser()
 	elif a > 0.0:
 		_temps += delta * minf(a, 1.5)

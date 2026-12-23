@@ -8,6 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); sys.dont_write_b
 import bpy
 from atelier import Objet, hexa, ton, triangles
 from mathutils import Vector
+from ville import VILLE
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 MARINE, NUIT, ORANGE, BLANC, CREME = "1f3a6d", "1a2233", "ff7a1a", "f4f3ee", "ebe2d0"
@@ -220,7 +221,7 @@ def plateau(o, n):
     z = -1.62; L = 6.2
     if n == 1:
         for a in (-1.6, 0, 1.6): o.b(a, 0, z, 1.56, 2.3, .07, "2f6fd6" if a else "2a5fc0", .012)
-        carte(o, 0, 1.0, z + .04, 2.9, 1.0, "bcd8ff", False)
+        o.b(0, .86, z + .05, 2.9, 1.36, .05, NUIT, .012).b(0, .93, z + .08, 2.74, 1.22, .012, "2360c4", 0, brille=True)      # l'écran, où passent les images
     else:
         o.b(0, y, z, L, 2.55, .12, NUIT, .02)
         fond = ["", "", "2360c4", "1a55c0", "0f49b8"][n]
@@ -249,6 +250,40 @@ def carte(o, x, y, z, l, h, col, brille=True):
                 while k < len(r) and r[k] == "#": k += 1
                 o.b(x - l / 2 + (i + k) / 2 * a, y + h - (j + 1) * b, z, (k - i) * a - .01, b - .012, .008, col, 0, brille=brille); i = k
             else: i += 1
+
+
+def debat(o, n):
+    """La table des débats : un fer à cheval ouvert vers les caméras, l'animateur au fond, les invités autour."""
+    P, S = "4b2a78", "2a1a48"; y = 0 if n == 1 else .10; zc = .45
+    if n > 1: o.b(0, 0, -.30, 6.4, .10, 4.4, ["", "", "4a3a66", "35235a", "24163f"][n], .03)
+    if n > 2: o.arc(0, .10, zc, 2.62, 2.70, .012, 0, 360, ORANGE if n == 4 else "c9a3ff", 40, brille=True)
+    if n == 1: o.c(0, 0, 0 + zc, .62, .05, NOIR, n=18).c(0, .05, zc, .10, .62, ACIER, n=10).c(0, .68, zc, 1.15, .06, CHENE, n=28, bis=.012)
+    else:
+        c = [None, None, BLANC, S, NOIR][n]
+        o.arc(0, y, zc, 1.08, 1.46, .64, 172, 368, c, 26, .015).arc(0, y + .64, zc, .98, 1.62, .06, 168, 372, ["", "", P, BLANC, "efe6ff"][n], 28, .012)
+        o.arc(0, y + .26, zc, 1.44, 1.49, .16, 174, 366, ORANGE, 24, brille=n == 4).arc(0, y, zc, 1.04, 1.10, .06, 172, 368, "c9a3ff" if n > 2 else NUIT, 24, brille=n > 2)
+    r = 1.62 if n == 1 else 2.05
+    for i, a in enumerate(debat_places(n)):
+        A = math.radians(a); x, z = math.cos(A) * r, zc + math.sin(A) * r
+        with o.en(0, y, 0): fauteuil(o, x, z, -a - 90, min(4, n + 1), ORANGE if i == 0 else [None, MARINE, P, P, "6d3fb0"][n])
+        k = .82 if n == 1 else 1.28; papiers(o, math.cos(A) * k, y + (.74 if n == 1 else .70), zc + math.sin(A) * k, -a, 1, i); tasse(o, math.cos(A + .25) * k, y + (.74 if n == 1 else .70), zc + math.sin(A + .25) * k, BLANC)
+    # décor du fond
+    z = -2.35; L = 6.2
+    if n == 1:
+        for a in (-1.6, 0, 1.6): o.b(a, 0, z, 1.56, 2.3, .07, "7a4fb8" if a else "68409f", .012)
+        o.b(0, .86, z + .05, 2.9, 1.36, .05, NUIT, .012).b(0, .93, z + .08, 2.74, 1.22, .012, "5a2a9a", 0, brille=True)
+    else:
+        o.b(0, y, z, L, 2.55, .12, S, .02)
+        if n == 2: o.b(0, y + .75, z + .06, 4.2, 1.55, .03, "6a3ab0", .008, brille=True); [o.b(a, y + .3, z + .06, .75, 2.0, .03, P, .01) for a in (-2.6, 2.6)]
+        else: o.b(0, y + .42, z + .06, 5.9 if n == 3 else 6.05, 2.0, .03, "6a3ab0", .008, brille=True)
+        if n == 4:
+            for a in (-1, 1):
+                with o.en(a * 3.30, y, z + .52, -a * 52): o.b(0, 0, 0, 1.3, 2.55, .10, S, .02).b(0, .42, .055, 1.16, 2.0, .02, "7a45c8", .004, brille=True); [o.b(0, .7 + i * .42, .068, .9, .20, .006, ["c9a3ff", ORANGE, "c9a3ff", "efe6ff"][i], 0, brille=True) for i in range(4)]
+
+
+def debat_places(n):
+    """Angles des sièges autour de la table (270 = au fond) : l'animateur d'abord, puis les invités. Les mêmes que dans monde.gd."""
+    return [270, 200, 340] if n < 3 else [270, 222, 318, 180, 0]
 
 
 def lumiere(o, n):
@@ -558,6 +593,21 @@ def pliage(o, n):
     for i in range(min(3, n)): o.b(-.5 + i * .42, .26, .05, .34, .10 + .05 * i, .44, BLANC, .008).b(-.5 + i * .42, .26, .05, .05, .105 + .05 * i, .45, ORANGE, .004)
 
 
+def imprimante(o, n):
+    """Grande imprimante des textes du journal télévisé ; l'imprimeur est du côté +Z."""
+    c = [None, "d9d3c4", BLANC, "dfe6f2", "2a3350"][n]; l = [0, 1.15, 1.45, 1.75, 2.1][n]; h = [0, .82, .92, .98, 1.02][n]
+    o.b(0, .06, 0, l, h - .06, .80, c, .03, seg=2)
+    for a in (-1, 1): o.b(a * (l / 2 - .12), 0, 0, .10, .08, .66, NOIR, .01)
+    for i in range(2 if n < 3 else 3): o.b(0, .14 + i * .20, .405, l - .16, .17, .02, ton(c, -.10 if n < 4 else .12), .008).b(0, .26 + i * .20, .42, .30, .02, .02, NOIR, 0)
+    o.b(-l * .16, h, -.08, l * .58, .13, .56, ton(c, -.12) if n < 4 else NUIT, .03).b(-l * .16, h + .13, -.08, l * .60, .035, .58, NOIR, .012)
+    o.b(l * .32, h, .02, l * .30, .02, .44, NOIR, .006); papiers(o, l * .32, h + .02, .02, 4, 2 + n, n)          # sortie des feuilles
+    with o.en(-l * .16, h + .02, .30, 0, -35): o.b(0, 0, 0, .34, .05, .22, NOIR, .01).b(0, .05, 0, .28, .008, .16, "7fe3b0", 0, brille=True)
+    o.b(l / 2 - .06, h * .55, .405, .05, .05, .012, "43d17e", 0, brille=True)
+    if n > 1: ecran(o, -l / 2 + .26, h + .16, -.14, .42, .27, 14, graine=n, pied=False); o.b(-l / 2 + .26, h + .10, -.16, .05, .08, .04, NOIR, 0)
+    if n > 2: o.b(l / 2 + .16, .10, .05, .34, .05, .60, NOIR, .01); papiers(o, l / 2 + .16, .15, .05, 0, 9, 4); o.b(0, h - .08, .41, l - .1, .035, .012, ORANGE, 0, brille=True)
+    if n == 4: o.b(l * .32, h + .30, -.16, l * .30, .34, .30, c, .03).b(l * .32, h + .34, -.005, l * .24, .20, .012, "1d4f8f", 0, brille=True)
+
+
 def roue(o, x, z, r=.33, l=.22):
     o.c(x, r, z - l / 2, r, l, "1b1d22", n=16, axe="z", bis=.03).c(x, r, z - l / 2 - .006, r * .58, l + .012, ACIER, n=12, axe="z").c(x, r, z - l / 2 - .012, r * .18, l + .024, "5a6377", n=8, axe="z")
 
@@ -632,7 +682,7 @@ def plante_sans_pot(o, x, y, z, h, g):
 
 MEUBLES = {"bureau": bureau, "bureauchef": bureauchef, "comptoir": comptoir, "sieges": sieges, "camera": camera, "plateau": plateau, "lumiere": lumiere, "gradin": gradin, "console": console, "mur": mur,
            "serveur": serveur, "reseau": reseau, "atelier": atelier_, "montage": montage, "cabine": cabine, "table": table, "tableau": tableau, "tablecafe": tablecafe, "canape": canape, "cuisine": cuisine, "distrib": distrib,
-           "etagere": etagere, "rayonnage": rayonnage, "menage": menage, "presse": presse, "papier": papier, "pliage": pliage, "camionnette": camionnette, "parabole": parabole, "plante": plante}
+           "etagere": etagere, "rayonnage": rayonnage, "menage": menage, "presse": presse, "papier": papier, "pliage": pliage, "imprimante": imprimante, "debat": debat, "camionnette": camionnette, "parabole": parabole, "plante": plante}
 
 
 # ---------------------------------------------------------------- Décor fixe : la rue et le bâtiment
@@ -642,26 +692,15 @@ def porte(o):
     for z in (-.06, .06): o.b(.38, .78, z, .12, .025, .025, ACIER, .006)
 def porte_vitree(o):
     o.b(0, 0, 0, 1.45, .10, .07, NUIT, .01).b(0, 1.46, 0, 1.45, .09, .07, NUIT, .01); [o.b(a * .69, 0, 0, .08, 1.55, .07, NUIT, .01) for a in (-1, 1)]; o.b(0, .10, 0, 1.30, 1.36, .025, "9cc8e6", 0).b(.50, .55, .05, .03, .50, .03, ORANGE, .006)
-def palmier(o):
-    P = [(0, 0, 0), (.10, 1.1, .02), (.28, 2.3, .06), (.55, 3.5, .10), (.90, 4.6, .12)]
-    for i, (a, b) in enumerate(zip(P, P[1:])):
-        for k in range(3):
-            t = k / 3; q = [a[j] + (b[j] - a[j]) * t for j in range(3)]; r = .21 - (i * 3 + k) * .010; o.c(q[0], q[1], q[2], r * 1.12, .42, ["9a7350", "8a6443"][k % 2], r * .92, 9)
-    x, y, z = P[-1]; o.s_(x, y + .02, z, .20, .24, .20, "7a5a38", 8, 5)
-    for i in range(4): a = i * 1.7; o.s_(x + math.cos(a) * .20, y - .14, z + math.sin(a) * .20, .12, .14, .12, "8a5a2c", 7, 5)
-    for i in range(13): a = i * 2 * math.pi / 13 + .2 * (i % 2); l = 2.0 + .35 * (i % 3); h = .75 - .30 * (i % 2); o.feuille([(x + math.cos(a) * l * t, y + .12 + h * math.sin(t * 2.0) * 1.5 - 1.5 * t ** 2.4, z + math.sin(a) * l * t) for t in (.04, .22, .42, .62, .82, 1.0)], .23, ton("4f9a3c", .14 * (i % 3) - .14))
+
 def arbre(o):
     o.c(0, 0, 0, .20, 1.7, "7b5534", .13, 9).tige([(0, 1.3, 0), (.5, 2.0, .2)], .06, "7b5534").tige([(0, 1.2, 0), (-.4, 1.9, -.2)], .05, "7b5534")
     for i, (x, y, z, r) in enumerate(((0, 2.7, 0, 1.05), (.75, 2.25, .3, .72), (-.7, 2.3, -.1, .75), (.05, 2.2, .75, .66), (-.1, 2.4, -.8, .66))): o.bloc(x, y, z, r, ton("5f9f45", .10 * (i % 3) - .08), i)
-def flamboyant(o):
-    o.c(0, 0, 0, .22, 1.9, "6f5138", .14, 9); [o.tige([(0, 1.6, 0), (math.cos(a) * 1.0, 2.5, math.sin(a) * 1.0)], .06, "6f5138") for a in (0.3, 2.4, 4.4)]
-    for i, (x, y, z, r) in enumerate(((0, 2.55, 0, 1.15), (.95, 2.45, .3, .80), (-.75, 2.5, .7, .80), (-.4, 2.45, -.95, .80))): o.bloc(x, y, z, r, ton("5f9f45", .06 * i - .08), i + 4, .50)
-    for i, (x, y, z, r) in enumerate(((.05, 2.88, .05, 1.10), (1.0, 2.70, .35, .72), (-.78, 2.74, .75, .72), (-.42, 2.70, -1.0, .72))): o.bloc(x, y, z, r, ["e2562c", "e8672f", "d94a28", "ea7436"][i], i + 9, .42)
+
 def buisson(o): [o.bloc(x, .26, z, r, ton("5f9f45", k), i, .8) for i, (x, z, r, k) in enumerate(((0, 0, .42, 0), (.42, .06, .32, .10), (-.40, -.04, .34, -.10)))]
 def fleurs(o):
     buisson(o); al = random.Random(3); [o.s_(al.uniform(-.6, .6), al.uniform(.42, .60), al.uniform(-.25, .3), .055, .05, .055, al.choice([ORANGE, "e0457b", OR, BLANC]), 6, 4) for _ in range(12)]
-def lampadaire(o):
-    o.c(0, 0, 0, .13, .30, "39404d", .09, 10).c(0, .28, 0, .07, 3.7, "39404d", .05, 8).tige([(0, 3.9, 0), (.15, 4.12, 0), (.85, 4.18, 0)], .035, "39404d").b(.85, 4.10, 0, .50, .09, .22, "39404d", .02).b(.85, 4.085, 0, .40, .02, .16, "fff1c4", 0, brille=True)
+
 def banc(o):
     [o.b(a, 0, 0, .06, .42, .44, NOIR, .01) for a in (-.7, .7)]; [o.b(0, .42, -.15 + i * .15, 1.8, .04, .13, BOIS, .008) for i in range(3)]; [o.b(0, .60 + i * .17, -.25 - i * .02, 1.8, .12, .03, BOIS, .008, rx=-8) for i in range(2)]
 def kiosque(o):
@@ -669,12 +708,7 @@ def kiosque(o):
     o.b(0, 1.0, .55, 2.5, .06, .55, CHENE, .012).b(0, 2.30, .02, 2.8, .12, 2.1, MARINE, .03).b(0, 2.06, .98, 2.6, .26, .05, BLANC, .01)
     for i in range(6): o.b(-1.0 + i * .40, 1.06, .56, .28, .03, .36, [BLANC, "e6eef7", "f3e6c8"][i % 3], 0).b(-1.0 + i * .40, .30, .66, .30, .42, .02, [ROUGE, MARINE, OR, "43a05f", "7a4fa3", BLANC][i], .004)
     for i in range(6): o.b(-1.17 + i * .47, 2.16, 1.04, .235, .02, .02, ORANGE, 0)
-def etal(o):
-    [o.b(a * 1.0, 0, b * .55, .07, 2.0 + (.2 if b < 0 else 0), .07, BOIS, .006) for a in (-1, 1) for b in (-1, 1)]; o.b(0, .70, .1, 2.1, .06, 1.0, CHENE, .01)
-    for i in range(8): o.b(-1.05 + i * .30, 2.05, 0, .30, .035, 1.7, ORANGE if i % 2 else BLANC, 0, rx=7)
-    al = random.Random(2)
-    for i in range(4):
-        c = ["ffb52e", ROUGE, "6aa84f", "e98a3a"][i]; o.b(-.75 + i * .5, .76, .1, .44, .10, .70, "a8743f", .01); [o.s_(-.75 + i * .5 + al.uniform(-.14, .14), .90, .1 + al.uniform(-.26, .26), .075, .07, .075, c, 7, 5) for _ in range(8)]
+
 def moto(o):
     for x in (-.62, .62): o.c(x, .30, -.05, .30, .10, "1b1d22", n=16, axe="z", bis=.02).c(x, .30, -.055, .17, .11, ACIER, n=10, axe="z")
     o.tige([(.62, .30, 0), (.42, .95, 0)], .03, ACIER).tige([(.42, .98, -.30), (.42, 1.02, 0), (.42, .98, .30)], .018, NOIR).b(.05, .30, 0, .50, .28, .24, GRIS, .03).b(.12, .62, 0, .50, .20, .24, ROUGE, .06, seg=2).b(-.42, .66, 0, .66, .10, .24, NOIR, .04, seg=2).b(-.62, .56, 0, .30, .06, .16, ROUGE, .02).s_(.52, .86, 0, .08, .08, .08, "fff6da", 8, 6, True)
@@ -683,14 +717,11 @@ def camion_journal(o):
     o.prisme([(-2.6, .55), (.9, .55), (.9, 2.65), (-2.6, 2.65)], -1.05, 1.05, BLANC, "z", .05).prisme([(1.0, .40), (2.5, .40), (2.58, .70), (2.52, 1.25), (2.1, 2.05), (1.0, 2.10)], -1.0, 1.0, ORANGE, "z", .07)
     [o.prisme([(2.28, 1.32), (2.02, 1.92), (1.3, 1.92), (1.3, 1.32)], z - .006, z + .006, "27364d", "z") for z in (-1.005, 1.005)]; o.prisme([(2.50, 1.30), (2.14, 2.0), (2.08, 2.0), (2.44, 1.30)], -.88, .88, "27364d", "z")
     [o.b(-.85, .75, z, 3.3, .26, .012, ORANGE, 0) for z in (-1.056, 1.056)]; [roue(o, x, z, .40, .26) for x in (-1.7, 1.75) for z in (-.95, .95)]; [o.b(2.55, .66, z, .06, .18, .34, "fff6da", .02, brille=True) for z in (-.68, .68)]
-def cadenas(o):
-    """Grand cadenas couché sur le toit des salles encore fermées (se lit d'en haut)."""
-    o.b(0, 0, .28, 1.0, .16, .80, OR, .06, seg=2).arc(0, .03, -.12, .26, .40, .10, 180, 360, ACIER, 14, .02).c(0, .16, .20, .10, .02, NUIT, n=14).b(0, .16, .36, .07, .02, .26, NUIT, 0)
-def cone(o): o.b(0, 0, 0, .40, .04, .40, ORANGE, .01).c(0, .04, 0, .14, .60, ORANGE, .03, 14).c(0, .26, 0, .098, .12, BLANC, .078, 14)
-def climatiseur(o): o.b(0, 0, 0, .95, .70, .40, "dfe4ea", .02).c(-.14, .35, .20, .26, .015, "39435c", n=18, axe="z").c(-.14, .35, .21, .07, .015, ACIER, n=10, axe="z")
 
-FIXES = {"porte": porte, "porte_vitree": porte_vitree, "palmier": palmier, "arbre": arbre, "flamboyant": flamboyant, "buisson": buisson, "fleurs": fleurs, "lampadaire": lampadaire, "banc": banc, "kiosque": kiosque, "etal": etal, "moto": moto, "poubelle": poubelle,
-         "camion": camion_journal, "cadenas": cadenas, "cone": cone, "climatiseur": climatiseur, "taxi": lambda o: voiture(o, "f2b21b", True), "voiture_rouge": lambda o: voiture(o, "c8342b"), "voiture_blanche": lambda o: voiture(o, "eceef1"), "voiture_bleue": lambda o: voiture(o, "3b7fc4"), "voiture_verte": lambda o: voiture(o, "4f9a6a")}
+
+FIXES = {"porte": porte, "porte_vitree": porte_vitree, "arbre": arbre, "buisson": buisson, "fleurs": fleurs, "banc": banc, "kiosque": kiosque, "moto": moto, "poubelle": poubelle,
+         "camion": camion_journal, "taxi": lambda o: voiture(o, "f2b21b", True), "voiture_rouge": lambda o: voiture(o, "c8342b"), "voiture_blanche": lambda o: voiture(o, "eceef1"), "voiture_bleue": lambda o: voiture(o, "3b7fc4"), "voiture_verte": lambda o: voiture(o, "4f9a6a")}
+FIXES.update(VILLE)
 
 
 def tous():

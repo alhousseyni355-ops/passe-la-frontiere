@@ -31,7 +31,7 @@ func _ready() -> void:
 
 ## Tout l'immeuble.
 func vue_generale() -> void:
-	_cadrer(Rect2(0, 0, 50, 46), 0.94)
+	_cadrer(Rect2(0, 0, 62, 46), 0.92)
 
 
 ## Au début d'une partie : l'accueil, le studio et la rédaction.
@@ -83,10 +83,10 @@ func _process(delta: float) -> void:
 	size = maxf(par_pixel * ecran.y, 1.0)
 	var avant := Vector3(-sin(LACET) * cos(TANGAGE), -sin(TANGAGE), -cos(LACET) * cos(TANGAGE))
 	basis = Basis.looking_at(avant)
-	var recul := size * 0.66 + 16.0          # assez loin pour voir tout le sol, assez près pour de belles ombres
-	far = size * 1.4 + 60.0
+	var recul := size * 0.66 + 30.0          # assez loin pour voir tout le sol et les immeubles de devant, assez près pour de belles ombres
+	far = size * 1.4 + 90.0
 	if monde:
-		monde.portee_ombres(size * 1.32 + 30.0)
+		monde.portee_ombres(size * 1.32 + 44.0)
 	# La zone libre n'est pas au milieu de l'écran quand un menu est ouvert
 	var centre := (zone.position + zone.size * 0.5) * ecran - ecran * 0.5
 	position = _cible_lisse - basis.x * centre.x * par_pixel + basis.y * centre.y * par_pixel - avant * recul
@@ -144,7 +144,7 @@ func _distance() -> float:
 
 
 func _zoomer(f: float) -> void:
-	largeur = clampf(largeur * f, 7.0, 90.0)
+	largeur = clampf(largeur * f, 7.0, 110.0)
 	_largeur_lisse = lerpf(_largeur_lisse, largeur, 0.5)
 
 
@@ -153,15 +153,15 @@ func _deplacer(r: Vector2) -> void:
 	var droite := Vector3(cos(LACET), 0, -sin(LACET))
 	var vers_nous := Vector3(sin(LACET), 0, cos(LACET))
 	var d := (droite * -r.x - vers_nous * r.y / sin(TANGAGE)) * par_pixel
-	cible.x = clampf(cible.x + d.x, -6.0, 64.0)
-	cible.z = clampf(cible.z + d.z, -5.0, 54.0)
+	cible.x = clampf(cible.x + d.x, -10.0, 80.0)
+	cible.z = clampf(cible.z + d.z, -8.0, 66.0)
 	_cible_lisse = _cible_lisse.lerp(cible, 0.6)
 
 
 func _toucher(p: Vector2) -> void:
 	if monde:
 		var cle := monde.salle_sous(self, p)
-		if salle != "" and Partie.ouverte(salle):
+		if salle != "":
 			var id := monde.place_sous(self, p, salle)
 			if id != "":
 				place_touchee.emit(id)
