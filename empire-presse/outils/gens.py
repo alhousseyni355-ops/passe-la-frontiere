@@ -581,6 +581,9 @@ def marche(t, porte="", ampl=1.0):
     m = M_(0); sol = min((m["pied" + g][1] + m["pied" + g][0] @ v3(0, -CHEVILLE, z))[1] for g in "GD" for z in (-.06, .02, .12, .17)); return M_(-sol)
 
 
+def grand_pas(t): return marche(t, ampl=1.24)
+
+
 ASSISE = -.322         # le bassin descend jusqu'au siège
 def assis_pieds(dx=0): return {"G": ((.105, CHEVILLE, .36 + dx), 0), "D": ((-.105, CHEVILLE, .32 - dx), 0)}
 
@@ -688,7 +691,7 @@ def clips():
         return pose({"dos": (2, 0, 0), "buste": (1, 3 * S(t), 0), "tete": (4 * max(0, S(t, 2)), 6 * S(t), 4 * k)}, (0, ASSISE, 0), (0, 0, 0), {"D": (tuple(m), (-1, -.7, -.2)), "G": ((.10, .800, .33), (.9, -.8, -.5))}, assis_pieds(), paume={"D": (-30 * k, 0, 0), "G": (18, 0, 0)}, face=F(t, .8, duree=3, sour=.006))
     def pense(t):         # la main au menton
         return pose({"dos": (3, 0, 0), "buste": (3, 0, 0), "cou": (0, 5 * S(t), 0), "tete": (-2 + 2 * S(t), 10 * S(t), -4)}, (0, ASSISE, 0), (0, 0, 0), {"D": ((-.055, 1.015, .165), (-.8, -1, .3)), "G": ((.02, .80, .27), (.9, -.8, -.4))}, assis_pieds(), paume={"D": (-40, 0, 0), "G": (15, 0, 40)}, face=F(t, sour=.008))
-    return [("debout", debout, 24, 5.0), ("marche", marche, 24, 1.0), ("porte", lambda t: marche(t, "dossier", .85), 24, 1.0), ("porte_cassette", lambda t: marche(t, "cassette", .9), 24, 1.0), ("porte_outil", lambda t: marche(t, "outil", 1.0), 24, 1.0), ("assis", assis, 24, 6.0), ("patiente", patiente, 32, 7.0), ("tape", tape, 48, 5.0), ("parle_assis", parle_assis, 60, 5.0),
+    return [("debout", debout, 24, 5.0), ("marche", grand_pas, 24, 1.0), ("porte", lambda t: marche(t, "dossier", 1.12), 24, 1.0), ("porte_cassette", lambda t: marche(t, "cassette", 1.16), 24, 1.0), ("porte_outil", lambda t: marche(t, "outil", 1.2), 24, 1.0), ("assis", assis, 24, 6.0), ("patiente", patiente, 32, 7.0), ("tape", tape, 48, 5.0), ("parle_assis", parle_assis, 60, 5.0),
             ("parle", parle, 60, 5.0), ("filme", filme, 72, 9.0), ("presente", presente, 156, 13.0), ("ecoute", ecoute, 40, 6.0), ("applaudit", applaudit, 12, .5), ("donne", donne, 32, 2.6), ("menage", menage, 20, 1.9), ("boit", boit, 40, 6.0), ("boit_assis", boit_assis, 40, 6.5), ("console", console, 48, 5.0), ("lit", lit, 24, 5.0), ("note", note, 60, 6.0),
             ("micro", micro, 60, 5.0), ("meteo", meteo, 120, 11.0), ("charge", charge, 28, 3.2), ("reporter", reporter, 24, 6.0), ("repare", repare, 72, 6.0), ("repare_haut", repare_haut, 60, 5.0), ("range", range_, 36, 2.4), ("soigne", soigne, 60, 6.0), ("proteste", proteste, 24, 1.6), ("salue", salue, 48, 3.4), ("pense", pense, 24, 6.0), ("attend", attend, 32, 6.5), ("telephone", telephone, 60, 6.0)]
 
@@ -758,7 +761,7 @@ def ecrire():
         index["modeles"][nom] = parts
     images = []
     for nom, f, k, duree in clips(): index["clips"][nom] = [len(images), k, duree]; images += [matrices(f(i / k)) for i in range(k)]
-    index["foulee"] = foulee(marche); tex = np.concatenate([m.reshape(1, -1, 4) for m in images]).astype("<f2"); index["images"] = [tex.shape[1], tex.shape[0], len(corps)]; corps += tex.tobytes()
+    index["foulee"] = foulee(grand_pas); tex = np.concatenate([m.reshape(1, -1, 4) for m in images]).astype("<f2"); index["images"] = [tex.shape[1], tex.shape[0], len(corps)]; corps += tex.tobytes()
     tete_ = json.dumps(index, separators=(",", ":")).encode(); tete_ += b" " * (-len(tete_) % 4)
     os.makedirs(os.path.dirname(SORTIE), exist_ok=True)
     import zlib; b = struct.pack("<I", len(tete_)) + tete_ + corps; open(SORTIE, "wb").write(struct.pack("<I", len(b)) + zlib.compress(b, 9))      # taille, puis données compressées

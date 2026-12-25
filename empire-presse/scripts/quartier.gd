@@ -62,6 +62,7 @@ var _voitures := []
 var _attente := []             # véhicules de reportage qui attendent un trou dans la circulation
 var _bateaux := []
 var _eau: ShaderMaterial
+var _portent := []             # objets qui font de l'ombre au sol
 
 
 static func texte(s: String, taille: int, col: Color, px := 0.01) -> Label3D:
@@ -105,6 +106,17 @@ func _semer(nom: String, points: Array, ombre := true, obstacle := 0.0, mat: Sha
 	n.material_override = mat if mat else _mat
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if ombre else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(n)
+	if ombre:
+		_portent.append([mm, Transform3D()])
+
+
+func matieres_sol() -> Array:
+	return _sols
+
+
+## Ce qui fait de l'ombre dans la ville : [[objet, position], …]
+func ombres() -> Array:
+	return _portent
 
 
 func construire() -> void:
@@ -173,7 +185,8 @@ func construire() -> void:
 			m.boite(Vector3(pk.x + x + q[0], RUE + 0.012, pk.y + 2.15 + q[1]), Vector3(q[2], 0.012, q[3]), Color("ffd257"), 0.0, 1.0)
 	m.poser(self, Objets.matiere())
 	_immeubles()
-	Objets.poser("fixe_afrique", self, _mat, Vector3(-30, RUE, -35), 0.0, true)
+	var tour := Objets.poser("fixe_afrique", self, _mat, Vector3(-30, RUE, -35), 0.0, true)
+	_portent.append([tour.mesh, tour.transform])
 	Objets.poser("fixe_pont", self, _mat, Vector3(74, RUE, 75.1), 0.0, false)
 	for i in METROS.size():
 		var x: float = METROS[i][0]
@@ -246,7 +259,9 @@ func _immeubles() -> void:
 	for i in 9:                     # les étals des bouquinistes
 		for x in [-14.5, -11.9]:
 			ombres.boite(Vector3(x + i * 10.0, RUE + 0.75, 61.5), Vector3(2.3, 1.5, 0.8), Color.WHITE)
-	ombres.poser(self, Maquette.matiere(Maquette.CODE)).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	var boites := ombres.poser(self, Maquette.matiere(Maquette.CODE))
+	boites.hide()
+	_portent.append([boites.mesh, Transform3D()])
 	# Les rues du fond : des immeubles plus simples, dessinés tous ensemble
 	var points := [[], [], []]
 	var n := 0

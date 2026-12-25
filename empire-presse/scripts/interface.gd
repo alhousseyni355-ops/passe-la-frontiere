@@ -41,7 +41,7 @@ var etiquettes: Etiquettes
 var portrait := true
 var vue := {}                  # menu ouvert : {"type": …, …}
 var muet := false
-var ombres := true
+var eco := false               # image un peu moins fine, pour que le téléphone chauffe moins
 var musique := true
 var _mesure := 0.0
 var _images := 0
@@ -964,9 +964,29 @@ func _guider(delta: float) -> void:
 		_vise = null
 
 
+## Appareil en panne : le technicien s'en occupe tout seul, on suit seulement où il en est.
+func _etat_panne(id: String) -> Control:
+	var h := _ligne(10)
+	h.add_child(_tuile("cle", ROUGE, 34))
+	var t := _texte("", 15, ROUGE, gras, true)
+	h.add_child(t)
+	var maj := func():
+		if not Partie.d.pannes.has(id):
+			return
+		var e = Partie.employe(Partie.d.pannes[id].qui)
+		var dit := "En panne : engagez un technicien, il viendra réparer." if Partie.d.equipe.filter(func(x): return x.metier == "technicien").is_empty() else "En panne : un technicien va venir."
+		if e != null:
+			dit = "%s arrive avec ses outils." % e.nom if e.get("phase", 0) == 0 else "%s répare en ce moment." % e.nom
+		if t.text != dit:
+			t.text = dit
+	maj.call()
+	_vivants.append(maj)
+	return h
+
+
 # ---------------------------------------------------------------- Mise à jour
 
-## Si le téléphone peine, l'image s'allège toute seule : moins fine, puis sans ombres.
+## Si le téléphone peine, l'image s'allège toute seule.
 func _alleger(delta: float) -> void:
 	_mesure += delta
 	_images += 1
@@ -976,14 +996,16 @@ func _alleger(delta: float) -> void:
 	_mesure = 0.0
 	_images = 0
 	_lent = _lent + 1 if vitesse < 22.0 else 0
-	if _lent < 2 or _allege > 2:
+	if _lent < 2 or _allege > 1:
 		return
 	_lent = 0
 	_allege += 1
-	if _allege == 2:
-		monde.regler_ombres(false)
-	else:
-		get_viewport().scaling_3d_scale = [1.0, 0.75, 0.75, 0.55][_allege]
+	_qualite()
+
+
+## Finesse de l'image 3D : celle choisie dans les réglages, moins si le téléphone peine. Les menus restent nets.
+func _qualite() -> void:
+	get_viewport().scaling_3d_scale = (0.8 if eco else 1.0) * [1.0, 0.78, 0.6][_allege]
 
 
 func _process(delta: float) -> void:
@@ -1634,8 +1656,7 @@ func _fiche(id: String) -> void:
 			b.add_child(hb)
 			c.add_child(b)
 	if Partie.d.pannes.has(id):
-		var p := Partie.prix_reparation(id)
-		c.add_child(_bouton("Réparer · " + Donnees.francs(p), func(): if Partie.reparer(id): son("argent"), ROUGE, Partie.peut(p)))
+		c.add_child(_etat_panne(id))
 		return
 	if n == 4:
 		c.add_child(_bouton("Niveau maximum", func(): pass, VERT, false))
@@ -2052,10 +2073,10 @@ func _programmes() -> void:
 		hs.add_child(_etiquette(s.theme, Color(Donnees.THEMES[s.theme])))
 		hs.add_child(_texte("journal +%d %%" % roundi(s.bonus * 100), 14, VERT_TXT, gras))
 		c.add_child(hs)
-	if d.invite != "":
+	if not d.invite.is_empty():
 		var hi := _ligne()
 		hi.add_child(_tuile("invite", Color("a23b9a"), 32))
-		hi.add_child(_texte("%s vient au prochain journal" % d.invite, 15, ENCRE, gras, true))
+		hi.add_child(_texte("%s vient au journal de %s" % [d.invite.nom, Donnees.heure(d.invite.h)], 15, ENCRE, gras, true))
 		c.add_child(hi)
 	# La grille
 	_section("La grille du jour")
@@ -2422,13 +2443,13 @@ func _reglages_lire() -> void:
 	f.load("user://reglages.cfg")
 	var g: Dictionary = Partie.d.get("reglages", {})          # gardés avec la partie, donc aussi en ligne
 	muet = g.get("muet", f.get_value("jeu", "muet", false))
-	ombres = g.get("ombres", f.get_value("jeu", "ombres", true))
+	eco = g.get("eco", f.get_value("jeu", "eco", false))
 	musique = g.get("musique", f.get_value("jeu", "musique", true))
 	_appliquer()
 
 
 func _reglages_ecrire() -> void:
-	Partie.d.reglages = {"muet": muet, "ombres": ombres, "musique": musique}
+	Partie.d.reglages = {"muet": muet, "eco": eco, "musique": musique}
 	var f := ConfigFile.new()
 	for k in Partie.d.reglages:
 		f.set_value("jeu", k, Partie.d.reglages[k])
@@ -2438,7 +2459,7 @@ func _reglages_ecrire() -> void:
 
 
 func _appliquer() -> void:
-	monde.regler_ombres(ombres)
+	_qualite()
 	Nuage.musique(musique)
 	if Nuage.web() or not ResourceLoader.exists(MUSIQUE):
 		return
@@ -2466,7 +2487,7 @@ func _reglages() -> void:
 			ls.text = t
 	maj.call()
 	_vivants.append(maj)
-	for q in [["Musique", "bien", musique, func(): musique = not musique; _reglages_ecrire()], ["Bruitages", "muet" if muet else "son", not muet, func(): muet = not muet; _reglages_ecrire()], ["Ombres (à couper si le jeu ralentit)", "studio", ombres, func(): ombres = not ombres; _reglages_ecrire()]]:
+	for q in [["Musique", "bien", musique, func(): musique = not musique; _reglages_ecrire()], ["Bruitages", "muet" if muet else "son", not muet, func(): muet = not muet; _reglages_ecrire()], ["Économie de batterie", "eclair", eco, func(): eco = not eco; _reglages_ecrire()]]:
 		var c := _ajoute_carte(_contenu, CARTE, TRAIT, 0, 8)
 		var h := _ligne(10)
 		c.add_child(h)

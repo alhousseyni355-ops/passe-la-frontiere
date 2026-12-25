@@ -8,7 +8,8 @@ signal place_touchee(id: String)      # un meuble (ou une place vide) de la sall
 
 const LACET := PI / 4
 const TANGAGE := deg_to_rad(38.0)
-const PRES := 8.0              # le plus près et le plus loin, en mètres visibles
+const PROCHE := 12.5           # à l'ouverture du jeu : assez près pour bien voir les gens
+const PRES := 6.0              # le plus près et le plus loin, en mètres visibles
 const LOIN := 110.0
 
 var cible := Vector3(16, 0, 28)
@@ -26,7 +27,6 @@ var _ecart := 0.0              # écart entre les deux doigts, et leur milieu
 var _milieu := Vector2.ZERO
 var _elan := Vector2.ZERO      # vitesse du glissement, gardée un instant quand le doigt se lève
 var _bouge := 0                # moment du dernier mouvement
-var _ombre := 0.0
 
 
 func _ready() -> void:
@@ -39,11 +39,14 @@ func vue_generale() -> void:
 	_cadrer(Rect2(0, 0, 62, 46), 0.92)
 
 
-## Au début d'une partie : l'accueil, le studio et la rédaction.
+## À chaque ouverture du jeu : de près, là où il se passe quelque chose (l'émission en direct, l'imprimerie la nuit, l'accueil).
 func vue_depart() -> void:
-	cible = Vector3(17.0, 0, 26.0)
 	var libre := zone.size * get_viewport().get_visible_rect().size
-	largeur = 31.0 if libre.x < libre.y else 62.0
+	largeur = PROCHE if libre.x < libre.y else PROCHE * 2.0
+	cible = monde.endroit_vivant()[1] if monde and not Partie.d.is_empty() else Vector3(18.5, 0, 36.0)
+	_elan = Vector2.ZERO
+	_largeur_lisse = largeur * 1.7          # un petit mouvement de zoom, comme une caméra qui s'approche
+	_cible_lisse = cible
 
 
 var _retenue := []
@@ -67,7 +70,7 @@ func montrer(cle: String) -> void:
 
 ## Amène une salle au milieu de l'écran sans changer de menu, d'assez loin pour voir ses voisines.
 func vers(cle: String) -> void:
-	_cadrer(Donnees.SALLES[cle].zone, 1.35)
+	_cadrer(Donnees.SALLES[cle].zone, 1.15)
 
 
 ## Boutons + et - de l'écran.
@@ -98,9 +101,6 @@ func _process(delta: float) -> void:
 	_cible_lisse = _cible_lisse.lerp(cible, k)
 	_largeur_lisse = lerpf(_largeur_lisse, largeur, k)
 	_placer()
-	if monde and _doigts.is_empty() and absf(_ombre - size) > 0.6 and absf(_largeur_lisse - largeur) < 0.5:
-		_ombre = size          # les ombres se règlent une fois la vue arrêtée, pas pendant le geste
-		monde.portee_ombres(size * 1.32 + 44.0)
 
 
 func _placer() -> void:

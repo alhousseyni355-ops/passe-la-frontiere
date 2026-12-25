@@ -35,6 +35,7 @@ const TARIF_PUB := 7.0                  # publicité : recette par minute = tari
 const PRIX_JOURNAL := 250
 const COUT_IMPRESSION := 90
 const PAQUET := 100                    # journaux dans un paquet
+const PRIX_CHAINE := 60000000            # ouvrir une deuxième chaîne dans une autre ville
 const AIDE := 400000                   # le fonds d'aide à la presse remet la caisse à ce montant
 
 # --- Progression ---
@@ -43,7 +44,7 @@ const RANGS := [
 	{"nom": "Chaîne reconnue", "rep": 50}, {"nom": "Groupe média", "rep": 75}]
 const NOUVELLES_MISSIONS := [0, 19, 20, 21]     # ajoutées dans la version 4 : les parties d'avant gardent leur avancement
 const NIVEAUX := ["À construire", "Basique", "Amélioré", "Professionnel", "Premium"]
-const RANG_NIVEAU := [0, 0, 0, 1, 2] if not ESSAI else [0, 0, 0, 0, 0]   # rang nécessaire pour acheter le niveau 1, 2, 3, 4
+static var RANG_NIVEAU: Array = [0, 0, 0, 0, 0] if ESSAI else [0, 0, 0, 1, 2]   # rang nécessaire pour acheter le niveau 1, 2, 3, 4
 const PRIX_NIVEAU := [0.0, 1.0, 1.9, 4.6, 10.0]
 
 # --- Les métiers. "salaire" par jour, pour un débutant (1 étoile) ---
@@ -277,7 +278,7 @@ const MISSIONS := [
 	["meubles:camera_e", 1, "Pose une caméra au studio des émissions", 80000, "emissions"], ["emissions", 1, "Présente ta première émission", 100000, "emissions"], ["meubles:imprimante", 1, "Achète l'imprimante du journal TV", 80000, "imprimerie"],
 	["marches", 1, "Termine un marché", 100000, "redaction"], ["equipe:reporter", 2, "Recrute un 2e reporter", 80000, "redaction"], ["audience", 15000, "Atteins 15 000 téléspectateurs", 120000, "studio"],
 	["meubles:lumiere", 2, "Installe 2 éclairages au studio", 80000, "studio"], ["equipe:monteur", 1, "Recrute un monteur", 80000, "montage"], ["journaux", 500, "Vends 500 journaux papier", 100000, "imprimerie"],
-	["programmes", 4, "Programme 4 émissions dans la journée", 120000, "emissions"], ["equipe:realisateur", 1, "Recrute un réalisateur", 100000, "regie"], ["sponsors", 1, "Signe un contrat avec un sponsor", 100000, "accueil"],
+	["programmes", 4, "Programme 4 émissions dans la journée", 120000, "emissions"], ["equipe:realisateur", 1, "Recrute un réalisateur", 100000, "regie"], ["sponsors", 1, "Signe un contrat avec un sponsor", 100000, "accueil"], ["archives", 5, "Range 5 cassettes aux archives", 150000, "archives"], ["a_l_heure", 10, "Commence 10 émissions à l'heure", 200000, "studio"],
 	["niveau:camera", 2, "Une caméra du studio au niveau 2", 120000, "studio"], ["equipe:reporter", 4, "Une équipe de 4 reporters", 180000, "redaction"], ["niveau:plateau", 2, "La table du journal au niveau 2", 180000, "studio"],
 	["meubles:camera_q", 1, "Pose une caméra au studio des quiz", 90000, "quiz"], ["quiz", 1, "Présente ton premier quiz", 120000, "quiz"], ["niveau:camion", 2, "Un camion de livraison au niveau 2", 150000, "parking"],
 	["audience", 40000, "Atteins 40 000 téléspectateurs", 250000, "studio"], ["rang", 1, "Deviens « Studio régional »", 400000, "studio"], ["meubles:serveur", 2, "Installe 2 serveurs", 250000, "technique"],
@@ -286,6 +287,9 @@ const MISSIONS := [
 	["audience", 120000, "Atteins 120 000 téléspectateurs", 500000, "studio"], ["rang", 2, "Deviens « Chaîne reconnue »", 1000000, "studio"], ["journaux", 20000, "Vends 20 000 journaux papier", 700000, "imprimerie"],
 	["niveau:debat", 3, "La table des débats au niveau 3", 600000, "emissions"], ["abonnes", 5000, "5 000 abonnés sur le site", 800000, "archives"], ["meubles:camionnette", 3, "3 véhicules de reportage", 700000, "parking"],
 	["niveau:plateau", 4, "Une table du journal Premium (niveau 4)", 1500000, "studio"], ["audience", 400000, "Atteins 400 000 téléspectateurs", 2000000, "studio"], ["rang", 3, "Deviens un « Groupe média »", 3000000, "studio"]]
+
+# Les places de l'immeuble d'avant (versions 3 et 4 du jeu) : pour remettre les vieilles parties dans le nouveau plan.
+const ANCIENNES := {"accueil": ["comptoir", "comptoir", "sieges", "sieges", "distrib", "", "", "tapis", "deco", "tele_a", ""], "redaction": ["bureau_r", "bureau_r", "bureau_r", "bureau_r", "bureau_r", "bureau_r", "bureau_r", "bureau_r", "bureau_rc", "mur_info", "tableau", "", "", "", "tapis", "deco", "tele", ""], "studio": ["plateau", "camera", "camera", "camera", "lumiere", "lumiere", "salon", "", "", "tapis", "deco", "tele", ""], "emissions": ["debat", "camera_e", "camera_e", "camera_e", "lumiere_e", "lumiere_e", "gradin", "", "", "tapis", "deco", "tele", ""], "quiz": ["quiz", "camera_q", "camera_q", "camera_q", "lumiere_q", "lumiere_q", "roue", "gradin_q", "gradin_q", "canape", "", "", "tapis", "deco", "tele", ""], "parking": ["camionnette", "camionnette", "camionnette", "camionnette", "parabole", "parabole", "camion", "camion"], "pause": ["cuisine", "distrib", "canape", "tablecafe", "tablecafe", "tablecafe", "", "", "tapis", "deco", "tele", ""], "montage": ["montage", "montage", "montage", "montage", "montage", "cabine", "", "tapis", "deco", "tele", ""], "regie": ["mur", "console", "console", "console", "serveur", "", "tapis", "deco", "tele", ""], "reunion": ["table", "ecran", "bureau_pub", "bureau_pub", "bureau_compta", "", "", "tapis", "deco", "tele", ""], "technique": ["serveur", "serveur", "serveur", "reseau", "atelier", "atelier", "atelier", "serveur", "tapis", "deco", "tele", ""], "stockage": ["rayonnage", "rayonnage", "rayonnage", "menage", "menage", "tapis", "deco", ""], "archives": ["etagere", "etagere", "etagere", "bureau_web", "bureau_web", "", "tapis", "deco", "tele", ""], "imprimerie": ["presse", "presse", "imprimante", "pliage", "papier", "papier", "papier", "tablerepos", "tapis", "deco", "tele"]}
 
 const PRENOMS_F := ["Awa", "Fatou", "Aminata", "Mariam", "Aïcha", "Grace", "Nadia", "Esther", "Kadi", "Rokia", "Bintou", "Safi", "Naomi", "Ruth", "Salimata", "Adjoa", "Chantal", "Inès"]
 const PRENOMS_H := ["Moussa", "Ibrahim", "Kofi", "Seydou", "Jean", "Oumar", "Yao", "Karim", "Paul", "Issa", "Alassane", "Koffi", "Boubacar", "Samuel", "Cheikh", "Didier", "Idriss", "Marc"]

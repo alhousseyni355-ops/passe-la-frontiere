@@ -3,16 +3,25 @@ extends RefCounted
 ## Ouvre les fichiers 3D du jeu (assets/3d/*.bin, fabriqués par les programmes du dossier "outils")
 ## et donne les objets, les corps des personnages, les textures des sols et les vignettes.
 
-## Matière des objets : couleur des sommets, écrans lumineux (alpha 0) et "lueur" (lumière des salles, réglée par Monde).
+## Matière des objets : couleur des sommets, écrans lumineux (alpha 0), "lueur" (lumière des salles, réglée par Monde),
+## "spot" (projecteurs du direct : x, z, rayon, force) et ombres déjà calculées pour ce qui est posé au sol (les tapis).
 const CODE := """shader_type spatial;
 render_mode specular_disabled;
 uniform vec3 lueur = vec3(0.0);
 uniform float blanc = 0.0;
+uniform vec4 spot = vec4(0.0, 0.0, 1.0, 0.0);
+uniform sampler2D ombres : filter_linear, hint_default_black, repeat_disable;
+uniform vec4 zone = vec4(0.0, 0.0, 1.0, 1.0);
+varying vec3 m;
+void vertex() { m = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
 	vec3 c = (OUTPUT_IS_SRGB ? COLOR.rgb : pow(COLOR.rgb, vec3(2.2)));
 	float e = 1.0 - COLOR.a;
-	ALBEDO = mix(c * (1.0 - e), vec3(0.0), blanc);
-	EMISSION = mix(c * lueur * (1.0 - e) + c * e, vec3(1.0), blanc);
+	if (m.y < 0.075) { vec2 o = texture(ombres, (m.xz - zone.xy) / zone.zw).rg; c *= 1.0 - 0.34 * o.r - 0.30 * o.g; }
+	float s = spot.w * (1.0 - smoothstep(spot.z * 0.80, spot.z, distance(m.xz, spot.xy)));
+	float n = 1.0 - 0.52 * spot.w * (1.0 - s);
+	ALBEDO = mix(c * (1.0 - e) * n, vec3(0.0), blanc);
+	EMISSION = mix(c * (lueur * n + vec3(0.62, 0.56, 0.44) * s) * (1.0 - e) + c * e, vec3(1.0), blanc);
 	ROUGHNESS = 1.0;
 }"""
 ## Aperçu vert d'un meuble pas encore construit.
@@ -28,10 +37,18 @@ const CODE_SOL := """shader_type spatial;
 render_mode specular_disabled;
 uniform sampler2D dessin : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec3 lueur = vec3(0.0);
+uniform vec4 spot = vec4(0.0, 0.0, 1.0, 0.0);
+uniform sampler2D ombres : filter_linear, hint_default_black, repeat_disable;
+uniform vec4 zone = vec4(0.0, 0.0, 1.0, 1.0);
+varying vec3 m;
+void vertex() { m = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
-	vec3 c = texture(dessin, UV).rgb * (OUTPUT_IS_SRGB ? COLOR.rgb : pow(COLOR.rgb, vec3(2.2)));
-	ALBEDO = c;
-	EMISSION = c * lueur;
+	vec2 o = texture(ombres, (m.xz - zone.xy) / zone.zw).rg;
+	vec3 c = texture(dessin, UV).rgb * (OUTPUT_IS_SRGB ? COLOR.rgb : pow(COLOR.rgb, vec3(2.2))) * (1.0 - 0.34 * o.r - 0.30 * o.g);
+	float s = spot.w * (1.0 - smoothstep(spot.z * 0.80, spot.z, distance(m.xz, spot.xy)));
+	float n = 1.0 - 0.52 * spot.w * (1.0 - s);
+	ALBEDO = c * n;
+	EMISSION = c * (lueur * n + vec3(0.62, 0.56, 0.44) * s);
 	ROUGHNESS = 1.0;
 }"""
 # Taille réelle (en mètres) d'un carreau de chaque dessin de sol
@@ -93,6 +110,11 @@ static func maille(nom: String) -> ArrayMesh:
 	return m
 
 
+## Les repères d'un objet (faits par outils/reperes.py) : p sièges · w postes de travail · s place au sol · e écrans · c casiers · l lampes…
+static func reperes(nom: String, quoi: String) -> Array:
+	return _o[0][nom][4].get(quoi, []) if existe(nom) and _o[0][nom].size() > 4 else []
+
+
 ## Boîte qui entoure l'objet.
 static func boite(nom: String) -> AABB:
 	if not existe(nom):
@@ -101,14 +123,14 @@ static func boite(nom: String) -> AABB:
 	return AABB(Vector3(c[0], c[1], c[2]), Vector3(c[3] - c[0], c[4] - c[1], c[5] - c[2]))
 
 
-static func poser(nom: String, parent: Node3D, mat: Material, p := Vector3.ZERO, angle := 0.0, ombre := true, k := 1.0) -> MeshInstance3D:
+static func poser(nom: String, parent: Node3D, mat: Material, p := Vector3.ZERO, angle := 0.0, _ombre := true, k := 1.0) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = maille(nom)
 	mi.material_override = mat
 	mi.position = p
 	mi.rotation.y = deg_to_rad(angle)
 	mi.scale = Vector3.ONE * k
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if ombre else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
 	return mi
 
@@ -130,7 +152,7 @@ static func matiere_sol(nom: String) -> ShaderMaterial:
 	return m
 
 
-## La grande image des reportages (4 x 3 petites images) qui passent sur les écrans.
+## La grande image des reportages (4 x 7 petites images) qui passent sur les écrans.
 static func images() -> ImageTexture:
 	if _images == null:
 		var f := ouvrir("images", false)

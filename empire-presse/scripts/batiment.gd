@@ -15,6 +15,7 @@ const LISERE := Color("d9622f")
 var obstacles: Array[Rect2] = []     # murs
 var portes := []                     # {n: [battants], p: position, sens, ouvert}
 var matieres := {}                   # salle -> matière du sol
+var ferme := ""                      # studio en direct : sa porte reste fermée
 var voyants := {}                    # studio -> la lampe rouge au-dessus de sa porte
 var _murs_n: MeshInstance3D
 var _mat_murs: ShaderMaterial
@@ -94,7 +95,7 @@ func _sols() -> void:
 func _murs(neuf: bool) -> void:
 	if not neuf:
 		_murs_n.queue_free()
-	obstacles = []
+	obstacles.clear()
 	var trous := []
 	for cle in Donnees.SALLES:
 		if Donnees.SALLES[cle].porte.size() > 0:
@@ -125,6 +126,10 @@ func _murs(neuf: bool) -> void:
 		matieres.couloir.append(_mat_murs)
 		ombre.poser(self, Maquette.matiere(Maquette.CODE_VOILE), false)
 	_murs_n = m.poser(self, _mat_murs)
+
+
+func murs() -> MeshInstance3D:
+	return _murs_n
 
 
 func _lieu(x: float, z: float) -> String:
@@ -365,7 +370,7 @@ void fragment() { ALBEDO = mix(vec3(0.16, 0.03, 0.04), vec3(0.95, 0.06, 0.08), f
 func animer(gens: Array, delta: float) -> void:
 	for p in portes:
 		var veut := 0.0
-		for g in gens:
+		for g in gens if p.salle == "" or p.salle != ferme else []:
 			if not g.dehors and absf(g.position.x - p.p.x) < 1.5 and absf(g.position.z - p.p.z) < 1.5 and g.occupe():
 				veut = 1.0
 				break
