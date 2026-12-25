@@ -135,7 +135,8 @@ static func objet(id: String, niveau: int) -> String:
 
 
 static func genre(id: String) -> String:
-	return Donnees.modele(Partie.place(id)[0])
+	var m: String = Partie.place(id)[0]
+	return Donnees.MEUBLES[m].get("modele", m)
 
 
 ## Point mesuré depuis un meuble -> point de la carte.
@@ -152,7 +153,7 @@ static func _repere(id: String, q: Array) -> Dictionary:
 
 ## Les places assises d'un meuble (visiteurs, pause, réunion, public, invités).
 static func sieges(id: String) -> Array:
-	return Objets.reperes(objet(id, Partie.niveau(id)), "p").map(func(q): return _repere(id, q))
+	return Objets.reperes(objet(id, Partie.niveau(id)), "p").map(func(q): return Monde._repere(id, q))
 
 
 ## Toutes les places de ces meubles dans une salle.
@@ -1010,7 +1011,7 @@ func _vie_de_bureau(delta: float) -> void:
 	if p.occupe() or not p.visible:
 		return
 	if e.etat == "pause" and p.etat == "pause":      # il va se servir : cuisine, frigo, micro-ondes ou distributeur
-		var l: Array = Partie.d.meubles.keys().filter(func(k): return k.begins_with("pause:") and genre(k) in ["cuisine", "distrib", "frigo", "microondes"])
+		var l: Array = Partie.d.meubles.keys().filter(func(k): return k.begins_with("pause:") and Monde.genre(k) in ["cuisine", "distrib", "frigo", "microondes"])
 		if l.size() > 0 and e.metier in Partie.STUDIO:
 			var b := _devant(l[randi() % l.size()], randf_range(-0.4, 0.4))
 			b.clip = "boit"

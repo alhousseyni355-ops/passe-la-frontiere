@@ -464,12 +464,12 @@ class Salle:
 
 def deco_accueil(s, n):
     W = [0, TERRE_, BLANC, BLANC, MARINE][n]
-    for i, x in enumerate((2.9, 12.2)): s.p(plante if n < 4 else grande_plante, x, 6.2, i * 70, (.6, .6), h=[0, 1.1, 1.5, 1.8, 2.0][n], pot=W, g=i + 2)
+    for i, (x, z) in enumerate(((.7, 5.9), (14.25, 3.2))): s.p(plante if n < 4 else grande_plante, x, z, i * 70, (.6, .6), h=[0, 1.1, 1.5, 1.8, 2.0][n], pot=W, g=i + 2)
     for z, a, g in ((6.4, "une", 0), (8.6, "globe", 1), (14.4, "micro", 1)): s.ouest(z, cadre, 0, .85, .66, .86, a, CHENE if n < 3 else NOIR, g)
     s.p(poubelle, 1.0, 15.2)
-    if n > 1: s.p(table_basse, 3.9, 11.1, 0, (1.1, .7), g=1, col=CHENE if n < 4 else BLANC).p(table_basse, 11.1, 11.1, 0, (1.1, .7), g=4, col=CHENE if n < 4 else BLANC); s.p(potelets, 7.5, 7.9, 0, None, nb=5, pas=1.0, corde=ROUGE if n < 4 else ORANGE); s.p(presentoir, 2.35, 15.3, 180, (1.1, .5))
-    if n > 2: s.p(globe, 7.5, 10.6, 0, (1.5, 1.5), n=n); s.p(lampadaire, 1.6, 10.9 - .6, 0, (.4, .4), genre=1, col=NOIR); s.p(lampadaire, 13.9, 11.1, 180, (.4, .4), genre=1, col=NOIR); s.p(affiche_pied, 5.2, 14.9, 20, (.7, .4), t="BIENVENUE")
-    if n > 3: s.p(bac, 9.6, 15.1, 0, (1.6, .45), l=1.3, pot=BLANC, g=5, filet=ORANGE).p(aquarium, 13.9, 6.6, -90, (1.5, .5)); s.p(colonne_led, 3.35, 3.8, 0, (.35, .35), h=1.95, col=ORANGE).p(colonne_led, 11.65, 3.8, 0, (.35, .35), h=1.95, col=ORANGE)
+    if n > 1: s.p(table_basse, 3.9, 11.1, 0, (1.1, .7), g=1, col=CHENE if n < 4 else BLANC).p(table_basse, 11.1, 11.1, 0, (1.1, .7), g=4, col=CHENE if n < 4 else BLANC); s.p(potelets, 7.5, 8.0, 0, None, nb=3, pas=.8, corde=ROUGE if n < 4 else ORANGE); s.p(presentoir, 2.35, 15.3, 180, (1.1, .5))
+    if n > 2: s.p(globe, 7.5, 10.6, 0, (1.5, 1.5), n=n); s.p(lampadaire, .5, 14.5, 0, (.4, .4), genre=1, col=NOIR); s.p(lampadaire, 14.4, 11.1, 180, (.4, .4), genre=1, col=NOIR); s.p(affiche_pied, 5.2, 14.9, 20, (.7, .4), t="BIENVENUE")
+    if n > 3: s.p(bac, 9.6, 15.1, 0, (1.6, .45), l=1.3, pot=BLANC, g=5, filet=ORANGE).p(aquarium, 14.55, 6.3, -90, (1.5, .5)); s.p(colonne_led, 3.35, 3.8, 0, (.35, .35), h=1.95, col=ORANGE).p(colonne_led, 11.65, 3.8, 0, (.35, .35), h=1.95, col=ORANGE)
 
 
 TERRE_ = "b9694a"
@@ -488,10 +488,10 @@ def tournage(s, n, x0, x1, cams, teinte):
     for x, z in cams:                                      # la marque au sol de chaque caméra
         for a in (45, -45): s.sol(rect(x, z, .95, .075, a), "ffe08a", .014 if a > 0 else .016)
     cable(s.o, [(x0 + .6, 8.6), (x0 + 2.2, 8.1), (cam - 1.6, 9.0), (cam - .2, 8.3)], NOIR, .028); cable(s.o, [(x0 + .6, 8.7), (x0 + 1.6, 9.3), (cam + 1.0, 9.35), (cam + 2.6, 8.6)], "2b3040", .024)
-    s.p(malle, x0 + .75, 8.5, 90, (.7, 1.1)); s.p(touret, x0 + .8, 7.2, 20, (.5, .6), col=teinte)
+    s.p(malle, x0 + .75, 8.5, 90, (1.1, .7)); s.p(touret, x0 + .8, 7.2, 20, (.5, .6), col=teinte)
     if n > 1: s.p(escabeau, x0 + .9, 5.4, 90, (.8, .6)); s.p(retour, x1 - 1.0, 6.2, -120, (.7, .7)); s.ouest(6.4, mousse, 0, .55, 6 if n < 4 else 9, 3); cable(s.o, [(x1 - 1.0, 6.4), (x1 - 2.4, 7.4), (cam + 2.4, 8.2)], ORANGE, .022)
     if n > 2: s.p(malle, x0 + .75, 8.5, 90, None, y=.66, l=.6, h=.34, p=.42, col=MARINE); s.p(perche, x1 - 1.6, 4.6, 0, (.6, .6)); s.p(fauteuil_real, x1 - 1.0, 8.4, -110, (.6, .6), col=ORANGE)
-    if n > 3: s.p(rouleaux, x0 + .7, 3.9 if x0 > 0 else 4.1, 90, (.5, .9)); s.p(fauteuil_real, x1 - 2.0, 8.9, -160, (.6, .6), col="2f6fd6"); s.p(prompteur, cam + .75, 7.0, 180, None)
+    if n > 3: s.p(rouleaux, x0 + .7, 3.9 if x0 > 0 else 4.1, 90, (.9, .5)); s.p(fauteuil_real, x1 - 2.0, 8.9, -160, (.6, .6), col="2f6fd6"); s.p(prompteur, cam + .75, 7.0, 180, None)
 
 
 def deco_studio(s, n):
@@ -525,7 +525,7 @@ def deco_quiz(s, n):
 def deco_loges(s, n):
     s.ouest(1.4, cadre, 0, .90, .56, .72, "etoile", OR if n > 2 else NOIR, 0); s.p(poubelle, 8.4, .6); s.p(sansevieria if n < 3 else plante, 10.2, 5.9 if n < 3 else 5.7, 0, (.5, .5))
     if n > 1: s.p(miroir_pied, 9.9, 3.3, -60, (.5, .8)); s.p(chaussures, 8.2, 6.2, 180, (1.1, .45)); s.p(fauteuil_real, 2.3, 5.6, 150, (.6, .6), col=CORAIL)
-    if n > 2: s.p(paravent, 1.6, 6.3, 0, (1.8, .4), col="a5566f"); [s.nord(x, bras_lampe, 0, 1.45) for x in (.55, 3.1, 5.7, 8.3)]; s.p(lampadaire, 7.1, 5.9, 0, (.3, .3), genre=0, abat="ffe0c0")
+    if n > 2: s.p(paravent, 2.35, 6.35, 0, (1.8, .4), col="a5566f"); [s.nord(x, bras_lampe, 0, 1.45) for x in (.55, 3.1, 5.7, 8.3)]; s.p(lampadaire, 7.1, 5.9, 0, (.3, .3), genre=0, abat="ffe0c0")
     if n > 3: s.ouest(4.5, neon, 0, 1.45, "STAR", .20, "ff8fb0", "3a2230"); s.p(bac, 9.0, 6.3, 0, None, l=.6, h=.5, pot="c99a3a", g=3)
 
 
@@ -544,7 +544,7 @@ def baie(o, n=2):
 
 def deco_montage(s, n):
     s.ouest(2.4, cadre, 0, .82, .86, .62, "film", NOIR, 0); s.p(poubelle, 8.9, 5.4); s.p(sansevieria, .6, 7.4, 0, None, g=4)
-    if n > 1: s.ouest(4.4, cadre, 0, .82, .60, .84, "formes", NOIR, 3); s.p(buffet, .55, 6.0, 90, (.55, 1.7), l=1.3, objets="coupes" if n > 2 else "livres", g=3, col="4a5364"); s.p(plante, 12.3, 7.6, 0, (.5, .5), h=1.6, pot=ANTHRA, g=4)
+    if n > 1: s.ouest(4.4, cadre, 0, .82, .60, .84, "formes", NOIR, 3); s.p(buffet, .55, 6.0, 90, (1.7, .55), l=1.3, objets="coupes" if n > 2 else "livres", g=3, col="4a5364"); s.p(plante, 12.3, 7.6, 0, (.5, .5), h=1.6, pot=ANTHRA, g=4)
     if n > 2: s.nord(9.4, neon, 0, 1.72, "ACTION", .13, "b99bff"); s.p(lampadaire, 12.4, 4.2, 180, (.3, .3), genre=0, abat="e6dcff"); s.p(malle, 9.6, 8.1, 0, (.9, .6)); clap_pos(s, 9.6, 8.1)
     if n > 3: s.ouest(7.6, neon, 0, 1.30, "MONTAGE", .15, CIEL, larg=.95); s.p(fauteuil_real, 11.0, 6.6, -150, (.6, .6), col=LILAS).p(grande_plante, .8, 8.0 - .1, 0, (.5, .5), h=1.9, pot=BLANC, g=3); [s.nord(x, ecran_mur, 0, 1.32, .62, .38, "3a2a7a", NOIR, MUR, True, i) for i, x in enumerate((3.1, 5.9))]
 def clap_pos(s, x, z):
@@ -553,7 +553,7 @@ def clap_pos(s, x, z):
 
 def deco_archives(s, n):
     s.p(cartons, 1.9, 8.2, 0, (1.7, .6), nb=[0, 3, 4, 5, 5][n], g=2); s.p(plante, 9.3, .9, 0, (.5, .5), h=[0, 1.1, 1.4, 1.7, 1.9][n], pot=[0, TERRE_, SAUGE, BLANC, ANTHRA][n], g=2); s.p(poubelle, 7.3, 5.3)
-    if n > 1: s.p(escabeau, 9.1, 2.4, -70, (.6, .7), h=1.4, col=CHENE); s.nord(8.95, cadre, 0, 1.05, .40, .54, "globe", CHENE, 0); s.p(chariot, 2.2, 6.4, 90, (.6, 1.0), n=n)
+    if n > 1: s.p(escabeau, 9.1, 2.4, -70, (.6, .7), h=1.4, col=CHENE); s.nord(8.95, cadre, 0, 1.05, .40, .54, "globe", CHENE, 0); s.p(chariot, 2.2, 6.4, 90, (1.0, .6), n=n)
     if n > 2: s.p(lampadaire, 9.4, 6.6, 180, (.3, .3), genre=2); s.p(buffet, 5.6, 8.35, 180, (1.9, .5), l=1.5, objets="livres", g=5)
     if n > 3: s.ouest(5.0, neon, 0, 1.78, "MEMOIRE", .13, "7fe3b0", larg=.9); s.p(globe_bureau, 9.3, 4.2 - .8, 0, None); s.p(bac, 5.8, 6.6, 0, (1.6, .45), pot=SAUGE, g=4)
 def chariot(o, n=2): [o.b(0, y, 0, .80, .03, .44, ACIER, 0) for y in (.14, .56)]; [o.b(a * .38, .06, b * .20, .03, .80, .03, ANTHRA, 0) for a in (-1, 1) for b in (-1, 1)]; [o.c(a * .36, .03, b * .19 - .015, .035, .03, NOIR, n=8, axe="z") for a in (-1, 1) for b in (-1, 1)]; [o.b(-.28 + i * .14, y, 0, .10, .24, .32, [MARINE, ORANGE, SAUGE, ROUGE, OR][(i + j) % 5], 0) for j, y in enumerate((.17, .59)) for i in range(5)]
@@ -569,7 +569,7 @@ def deco_technique(s, n):
 
 def deco_reunion(s, n):
     s.nord(1.3, fenetre, 0, l=1.2, store=.3, rideau=None if n < 3 else "8a96ad").nord(6.9, fenetre, 0, l=1.2, store=.3, rideau=None if n < 3 else "8a96ad"); s.p(plante, .8, 7.8, 0, (.5, .5), h=[0, 1.2, 1.5, 1.8, 2.0][n], pot=[0, TERRE_, BLANC, MARINE, BLANC][n]); s.p(poubelle, 11.2, 3.3)
-    if n > 1: s.p(buffet, .55, 3.9, 90, (.55, 2.0), l=1.6, objets="cafe", g=3); s.ouest(1.6, cadre, 0, .85, .62, .84, "formes", NOIR, 1); s.p(sansevieria, 11.3, .8, 0, None, pot=BLANC)
+    if n > 1: s.p(buffet, .55, 3.9, 90, (2.0, .55), l=1.6, objets="cafe", g=3); s.ouest(1.6, cadre, 0, .85, .62, .84, "formes", NOIR, 1); s.p(sansevieria, 11.3, .8, 0, None, pot=BLANC)
     if n > 2: s.ouest(6.0, cadre, 0, .82, 1.0, .72, "ville", CHENE, 0); s.p(lampadaire, 7.6, 1.6, 0, (.3, .3), genre=1); s.p(buffet, 3.4, 8.35, 180, (1.9, .5), l=1.5, objets="coupes", g=5, col=MARINE, porte="2a4a86")
     if n > 3: s.p(grande_plante, 7.5, 7.0, 0, (.6, .6), h=2.0, g=8).p(affiche_pied, 7.6, 3.4, 70, None, t="SPONSORS"); s.ouest(3.9, neon, 0, 1.55, "IDEES", .18, OR)
 

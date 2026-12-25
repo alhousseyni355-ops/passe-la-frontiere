@@ -344,7 +344,7 @@ func _decor() -> void:
 		var t := Quartier.texte(q[1], 150, q[2], 0.0058)
 		t.outline_size = 26
 		t.outline_modulate = Color("1b2f6b")
-		t.position = Vector3(c.x + 0.14, 1.62, c.y + q[3])
+		t.position = Vector3(c.x + 0.36, 1.72, c.y + q[3])
 		t.rotation.y = PI / 2
 		add_child(t)
 		var p: Array = Donnees.SALLES[q[0]].porte      # la lampe rouge s'allume pendant l'émission

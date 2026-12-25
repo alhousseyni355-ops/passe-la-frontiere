@@ -5,8 +5,8 @@ extends Node3D
 
 const NOMBRE := 44                 # personnes qui marchent en même temps (celles qui sont assises dans les tribunes ne comptent pas)
 const CLIENTS := 9
-const ARRIVEE := 95                # minutes avant l'émission : les premiers spectateurs entrent à l'accueil
-const PORTES := 45                 # minutes avant l'émission : on les fait entrer dans le studio
+const ARRIVEE := 150               # minutes avant l'émission : les premiers spectateurs entrent à l'accueil
+const PORTES := 105                # minutes avant l'émission : on les fait entrer dans le studio
 const TABLES := {"emissions": "debat", "quiz": "quiz"}
 
 var monde: Monde
@@ -65,6 +65,11 @@ func installer() -> void:
 				var v := _libre()
 				if v:
 					_attendre(v, cle, true)
+	var inv: Dictionary = Partie.d.invite
+	if inv.has("h") and Partie.en_direct() == "studio" and Partie.d.antenne.h == inv.h and monde.sieges_de("studio", ["salon"]).size() > 0:
+		var p := _creer_invite(inv)                 # le journal est déjà commencé : l'invité est assis
+		politiques.append({"p": p, "h": inv.h, "etape": 4, "reste": 0.0, "nom": inv.nom})
+		p.placer(monde.sieges_de("studio", ["salon"])[0])
 	if Partie.est_ouvert() and Partie.d.minute < 1230:
 		for i in 3:
 			var v := _libre()
@@ -160,10 +165,12 @@ func manque(cle: String, retard: int) -> String:
 	for q in politiques:
 		if cle == "studio" and q.h == Partie.d.minute - retard and q.etape < 4 and retard < 14:
 			return "l'invité arrive"
-	if retard < 12:
-		for v in gens:
-			if v.role.get("salle", "") == cle and v.etat in ["vers", "invite"] and v.occupe():
-				return "le public s'installe" if v.etat == "vers" else "les invités s'installent"
+	for v in gens:
+		if v.role.get("salle", "") == cle and v.occupe():
+			if v.etat == "invite" and retard < 12:
+				return "les invités s'installent"
+			if v.etat == "vers" and retard < 5 and Batiment.salle_en(v.position.x, v.position.z) == cle:
+				return "le public s'installe"          # les derniers entrés rejoignent leur siège ; les autres resteront dehors
 	return ""
 
 
@@ -185,8 +192,8 @@ func finit(cle: String) -> void:
 	_bravo[cle] = 6.0
 	_cadence[cle] = 3.0
 	var p := Partie.a_venir(cle, Partie.d.minute + 1)
-	var suite: bool = not p.is_empty() and p.debut - Partie.d.minute < 50 and Partie.d.greve == 0
-	_partants[cle] = int(tribunes.assis(cle) * (0.35 if suite else 1.0))
+	var suite: bool = not p.is_empty() and p.debut - Partie.d.minute < 65 and Partie.d.greve == 0
+	_partants[cle] = int(tribunes.assis(cle) * (0.2 if suite else 1.0))
 	for v in gens:
 		if v.role.get("salle", "") == cle and v.etat in ["invite", "vers", "public"]:
 			partir(v)
@@ -206,7 +213,7 @@ func _studio(cle: String, delta: float) -> void:
 	if _partants.get(cle, 0) > 0:
 		_cadence[cle] = 0.32
 		var l: Array = tribunes.places[cle]
-		var d := randi() % maxi(1, l.size())
+		var d := randi() % 6                       # les premiers rangs sortent d'abord
 		for i in l.size():
 			var q: Dictionary = l[(d + i) % l.size()]
 			if q.pris:
@@ -226,14 +233,14 @@ func _studio(cle: String, delta: float) -> void:
 	var avant: int = p.debut - Partie.d.minute
 	if avant > ARRIVEE or avant < -30:
 		return
-	_cadence[cle] = 0.42
+	_cadence[cle] = 0.34
 	var invites := _tables(cle).size()
 	if avant <= PORTES:                        # les portes sont ouvertes : un par un, ils quittent l'accueil
 		for v in gens:
 			if v.etat == "public" and v.role.salle == cle and not _file.values().has(v):
 				if _entrer(v, cle):
 					return
-	if avant < 6:
+	if avant < 34:                              # trop tard pour arriver à temps depuis le métro
 		return
 	var venus := _compter(cle, ["invite"])
 	if venus < invites and avant <= ARRIVEE - 12:         # d'abord ceux qui passent sur le plateau
@@ -246,7 +253,7 @@ func _studio(cle: String, delta: float) -> void:
 	if tribunes.assis(cle) + _compter(cle, ["public", "vers"]) < _cible(cle):
 		var v := _libre()
 		if v and gens.filter(func(x): return x.etat == "dehors").size() > CLIENTS:
-			if avant <= PORTES - 8:
+			if avant <= 70:                # il passe par l'accueil sans s'arrêter
 				v.position = monde.sortie_metro()
 				v.role = {"salle": cle}
 				if not _entrer(v, cle):
@@ -262,14 +269,20 @@ func _entrer(v: Personnage, cle: String) -> bool:
 		if x.etat == "vers" and x.role.salle == cle:
 			pris[x.role.siege] = true
 	var l: Array = tribunes.places[cle]
-	for i in l.size():
-		if not l[i].pris and not pris.has(i):
-			monde.liberer(v)
-			v.etat = "vers"
-			v.role = {"salle": cle, "siege": i}
-			v.aller({"p": l[i].p, "regard": l[i].a, "clip": "assis"})
-			return true
-	return false
+	var mieux := -1
+	for i in mini(l.size(), _cible(cle)):          # on remplit les premiers rangs, en commençant par le fond : personne n'est dérangé
+		if not l[i].pris and not pris.has(i) and (mieux < 0 or l[i].p.z + randf() * 0.3 > l[mieux].p.z + 0.15):
+			mieux = i
+	if mieux < 0:
+		return false
+	var trajet: float = v.position.distance_to(l[mieux].p) * 1.3 / Personnage.VITESSE * Donnees.RYTHME
+	if trajet > Partie.a_venir(cle, Partie.d.minute).debut - Partie.d.minute + 4:
+		return false                               # il arriverait après la fermeture de la porte
+	monde.liberer(v)
+	v.etat = "vers"
+	v.role = {"salle": cle, "siege": mieux}
+	v.aller({"p": l[mieux].p, "regard": l[mieux].a, "clip": "assis"})
+	return true
 
 
 # ---------------------------------------------------------------- Les clients et le comptoir
@@ -310,12 +323,17 @@ func _accueil(delta: float) -> void:
 
 # ---------------------------------------------------------------- Les personnalités de l'interview
 
+func _creer_invite(i: Dictionary) -> Personnage:
+	var p := Personnage.new().creer(monde, {"look": i.look, "femme": i.femme, "metier": "invite"})
+	add_child(p)
+	return p
+
+
 func _personnalites(delta: float) -> void:
 	var i: Dictionary = Partie.d.invite
 	var m: int = Partie.d.minute
-	if i.has("h") and i.h - m <= ARRIVEE and m < i.h + 20 and not politiques.any(func(q): return q.h == i.h and q.etape < 5) and Partie.en_direct() != "studio" or i.has("h") and i.h > m and i.h - m <= ARRIVEE and not politiques.any(func(q): return q.h == i.h):
-		var p := Personnage.new().creer(monde, {"look": i.look, "femme": i.femme, "metier": "invite"})
-		add_child(p)
+	if i.has("h") and i.h > m and i.h - m <= ARRIVEE and not politiques.any(func(q): return q.h == i.h):
+		var p := _creer_invite(i)
 		p.position = monde.sortie_metro()
 		politiques.append({"p": p, "h": i.h, "etape": 0, "reste": 2.5, "nom": i.nom})
 		var q := monde.debout("accueil")

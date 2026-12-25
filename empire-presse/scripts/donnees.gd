@@ -13,7 +13,7 @@ const ABSENCE_RYTHME := 60.0           # minutes de jeu gagnées par minute d'ab
 # La nuit à l'imprimerie et l'entretien
 const IMPRIMEURS := {"arrivee": 15 * 60, "debut": 23 * 60, "fin": 5 * 60, "maison": 6 * 60}
 # Les camions font des allers et retours toute la journée : les chauffeurs entrent à l'imprimerie, chargent, livrent et reviennent.
-const CAMIONS := {"debut": 5 * 60 + 40, "dernier": 19 * 60, "charge": 34, "tournee": 80, "decalage": 45}
+const CAMIONS := {"debut": 5 * 60 + 40, "dernier": 19 * 60, "charge": 46, "tournee": 76, "decalage": 45}
 const MENAGE := {"arrivee": 15 * 60, "debut": 22 * 60, "fin": 24 * 60}     # les agents nettoient après le départ de l'équipe
 const DUREE_MENAGE := 20
 const ENTRETIEN := 20 * 60             # 20h : les techniciens entretiennent caméras et projecteurs, jusqu'à 22h
@@ -142,11 +142,11 @@ const MEUBLES := {
 # L'endroit de chaque salle dans l'immeuble est donné plus bas, dans PLANS.
 const PIECES := {
 	"accueil": {"nom": "Accueil", "icone": "accueil", "sol": "accueil", "texte": "Tout le monde passe par ici : le public, les invités et l'équipe.",
-		"places": [["comptoir", 4.9, 6.1, 180], ["comptoir", 7.5, 6.1, 180], ["comptoir", 10.1, 6.1, 180], ["sieges", 0.8, 7.4, 90], ["sieges", 3.9, 8.3, 0], ["sieges", 11.1, 8.3, 0], ["sieges", 0.8, 12.6, 90], ["sieges", 3.9, 13.9, 180], ["sieges", 11.1, 13.9, 180], ["sieges", 13.7, 9.5, -90], ["sieges", 13.7, 12.7, -90],
+		"places": [["comptoir", 4.9, 6.1, 180], ["comptoir", 7.5, 6.1, 180], ["comptoir", 10.1, 6.1, 180], ["sieges", 0.8, 7.4, 90], ["sieges", 4.8, 8.35, 0], ["sieges", 10.2, 8.35, 0], ["sieges", 0.8, 12.6, 90], ["sieges", 3.9, 13.9, 180], ["sieges", 11.1, 13.9, 180], ["sieges", 14.2, 9.4, -90], ["sieges", 14.2, 12.9, -90],
 			["distrib", 0.62, 2.0, 90], ["distrib", 0.62, 4.4, 90], ["tapis", 7.5, 11.0, 0], ["tele_a", 0.0, 12.6, 90], ["deco", 0, 0, 0]]},
 	"redaction": {"nom": "Rédaction", "icone": "redaction", "sol": "parquet", "texte": "Les reporters y écrivent leurs reportages.",
 		"places": [["bureau_r", 2.4, 4.35, 0], ["bureau_r", 2.4, 3.45, 180], ["bureau_r", 5.3, 4.35, 0], ["bureau_r", 5.3, 3.45, 180], ["bureau_r", 8.2, 4.35, 0], ["bureau_r", 8.2, 3.45, 180], ["bureau_r", 11.1, 4.35, 0], ["bureau_r", 11.1, 3.45, 180],
-			["bureau_rc", 14.7, 3.5, 0], ["mur_info", 6.7, 0.35, 0], ["tableau", 0.35, 4.0, 90], ["canape", 4.4, 7.95, 180], ["tapis", 6.75, 3.9, 0], ["tele", 14.7, 0.0, 0], ["deco", 0, 0, 0]]},
+			["bureau_rc", 14.7, 3.5, 0], ["mur_info", 6.7, 0.35, 0], ["tableau", 0.42, 4.0, 90], ["canape", 4.4, 7.95, 180], ["tapis", 6.75, 3.9, 0], ["tele", 14.7, 0.0, 0], ["deco", 0, 0, 0]]},
 	"studio": {"nom": "Studio du journal", "icone": "studio", "sol": "studio", "texte": "Le journal, la météo et l'interview, dans un seul grand studio.",
 		"places": [["plateau", 9.6, 2.4, 0], ["camera", 9.6, 7.9, 0], ["camera", 7.2, 7.5, -16], ["camera", 12.0, 7.5, 16], ["lumiere", 5.4, 5.6, 0], ["lumiere", 13.7, 5.6, 0], ["meteo", 2.6, 1.5, 0], ["camera_m", 2.6, 6.2, 0], ["salon", 16.7, 1.9, 0], ["camera_i", 16.7, 6.6, 0],
 			["gradin_s", 3.3, 11.9, 180], ["gradin_s", 8.1, 11.9, 180], ["gradin_s", 12.9, 11.9, 180], ["tapis", 9.6, 4.6, 0], ["deco", 0, 0, 0]]},

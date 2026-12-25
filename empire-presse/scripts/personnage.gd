@@ -6,7 +6,7 @@ extends Node3D
 
 signal arrive
 
-const VITESSE := 2.5
+const VITESSE := 2.8
 const PEAUX := ["8a5638", "5b3a29", "6b4230", "a86d48", "7a4b32", "c98f6b", "96603f", "4a2e21", "7a4b32", "d9a47c", "8a5638"]
 const IRIS := ["6a3b1e", "4a2a16", "7a4a22", "5a3318", "3f6b4a"]
 const CHEVEUX := ["1d130e", "17110f", "2c1a12", "3a2216", "101014", "241813", "5a3420"]
@@ -350,9 +350,12 @@ func _process(delta: float) -> void:
 			else:
 				position += v / l * pas
 				pas = 0.0
-		if _chemin.size() > 0:
+		var vers := Vector2(_chemin[0].x - position.x, _chemin[0].z - position.z).length() if _chemin.size() > 0 else 0.0
+		if _chemin.size() > 1 or vers > 1.1:      # tout près de sa place, il ne s'écarte plus
 			monde.ecarter(self, delta)
 			_verifie -= delta
+			if devie and _chemin.size() > 1 and vers < 0.9 and monde._ligne_libre(position, _chemin[1]):
+				_chemin.remove_at(0)           # à plusieurs dans un passage : inutile de passer tous au même point
 			if devie and _verifie <= 0.0:      # après un écart, on vérifie qu'aucun meuble n'est sur la route
 				_verifie = 0.25
 				devie = false
