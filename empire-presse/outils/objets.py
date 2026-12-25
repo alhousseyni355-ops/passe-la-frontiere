@@ -3,13 +3,16 @@
   python objets.py export            -> ../assets/3d/objets.bin
   python objets.py vignettes i n     -> vignettes/*.png (partie i sur n), à ranger ensuite avec images.py
   python objets.py planche f.png a b -> image de contrôle"""
-import math, os, random, sys
+import json, math, os, random, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); sys.dont_write_bytecode = True
 import bpy
 from atelier import Objet, hexa, ton, triangles
 from mathutils import Vector
 from ville import VILLE
 from decor import DECOR, SALLES
+from salles import TAPIS, DECOS, deco
+from nouveaux import NOUVEAUX, FIXES5, fond, estrade
+from reperes import reperes
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 MARINE, NUIT, ORANGE, BLANC, CREME = "1f3a6d", "1a2233", "ff7a1a", "f4f3ee", "ebe2d0"
@@ -138,48 +141,6 @@ def bureauchef(o, n):
         for a in (-.45, .45): fauteuil(o, a, -.95, 0, 1, MARINE)
 
 
-def comptoir(o, n):
-    if n == 1:
-        o.b(0, 0, -.05, 1.9, .98, .50, BOIS, .015).b(0, .98, -.08, 2.0, .05, .66, CHENE, .012)
-        for a in (-.6, 0, .6): o.b(a, .12, -.305, .50, .72, .02, ton(BOIS, .12), .008)
-    else:
-        c, d = [None, None, (BLANC, MARINE), (MARINE, BLANC), (BLANC, MARINE)][n]
-        o.b(0, 0, -.06, 2.0, .98, .48, c, .03, seg=2).b(0, .98, -.10, 2.1, .05, .70, d, .018, seg=2).b(0, .30, -.306, 1.98, .14, .02, ORANGE if n < 4 else CIEL, .004, brille=n == 4)
-        o.b(0, 0, -.06, 2.04, .08, .52, NUIT, .01)
-        if n > 2: o.b(0, .52, -.312, .80, .24, .02, ORANGE, .008).b(0, .59, -.326, .58, .10, .008, BLANC, 0)
-        if n == 4:
-            for a in (-.92, .92): o.b(a, .08, -.315, .06, .88, .016, CIEL, 0, brille=True)
-    o.b(0, .70, .28, 1.8, .04, .34, CHENE if n < 3 else BLANC, .01)
-    ecran(o, -.30 if n < 3 else -.50, .74, .20, .46, .30, 0, graine=n, cadre=NOIR if n > 1 else "c9c2b2"); clavier(o, -.30 if n < 3 else -.50, .74, .37)
-    if n > 2: ecran(o, .45, .74, .20, .46, .30, 0, graine=n + 7)
-    papiers(o, .62, 1.03, -.10, 10, 3, n)
-    if n > 1: pot(o, -.80, 1.03, -.12, .55, n, ORANGE)
-    if n > 1: o.b(.14, 1.03, -.22, .20, .14, .03, BLANC, .005, rx=-18)
-    fauteuil(o, -.15, .82, 180, n, MARINE if n < 4 else NOIR)
-
-
-def sieges(o, n):
-    if n == 1:
-        for a in (-.9, 0, .9): o.b(a, 0, 0, .07, .40, .40, ton(BOIS, -.25), .008)
-        for i in range(3): o.b(0, .40, -.15 + i * .15, 2.1, .04, .13, BOIS, .008)
-        for i in range(2): o.b(0, .58 + i * .16, -.26 - i * .02, 2.1, .12, .03, BOIS, .008, rx=-8)
-        return
-    col = [None, None, "d7352f", MARINE, "e98a3a"][n]
-    if n < 4:
-        o.b(0, .30, 0, 2.1, .06, .07, ACIER, .008)
-        for a in (-.85, .85): o.b(a, 0, 0, .06, .30, .06, ACIER, .006).b(a, 0, 0, .08, .03, .52, ACIER, .006)
-        for a in (-.72, 0, .72):
-            ep = .05 if n == 2 else .10
-            o.b(a, .36, .03, .62, ep, .52, col, .02, seg=2).b(a, .46, -.25, .62, .50, ep, col, .02, rx=-12, seg=2)
-            if n == 3: o.b(a, .465, .04, .50, .02, .40, ton(col, .18), .008)
-        for a in (-1.06, -.36, .36, 1.06): o.b(a, .40, .02, .05, .22, .40, NOIR, .010)
-    else:
-        for a in (-.68, .68):
-            o.b(a, .06, 0, .86, .30, .78, ton(col, -.15), .04, seg=2).b(a, .34, .05, .64, .13, .62, ton(col, .10), .045, seg=2).b(a, .36, -.33, .86, .48, .18, col, .05, rx=-8, seg=2)
-            for c in (-1, 1): o.b(a + c * .37, .30, .02, .14, .28, .74, col, .04, seg=2)
-        o.c(0, 0, .55, .24, .03, NOIR, n=18).c(0, .03, .55, .03, .38, ACIER, n=8).c(0, .41, .55, .32, .035, BLANC, n=20, bis=.01); papiers(o, .02, .445, .55, 20, 2, 4)
-
-
 def camera(o, n):
     k = [0, .82, .95, 1.05, 1.15][n]
     if n < 3:
@@ -203,8 +164,8 @@ def camera(o, n):
 
 def plateau(o, n):
     """Le plateau du journal : estrade, bureau (présentateurs côté -Z, face à la caméra) et décor derrière."""
-    if n > 1: o.b(0, 0, .25, 6.4, .10, 3.9, ["", "", "46506b", "2b3a63", "1d2c55"][n], .03)
-    if n > 2: o.arc(0, .10, .40, 1.96, 2.04, .012, 0, 360, CIEL if n == 4 else "8fb8ff", 40, brille=True)
+    estrade(o, n, .25, 6.4, 3.9, ["", "", "5a6a90", "33497f", "243a70"][n], CIEL)
+    if n > 2: o.arc(0, .10, .40, 1.96, 2.04, .012, 0, 360, CIEL if n == 4 else "8fb8ff", 36, brille=True)
     y = 0 if n == 1 else .10
     # bureau
     if n == 1:
@@ -218,45 +179,17 @@ def plateau(o, n):
     for a in (-.52, .52): papiers(o, a, yb - .01, .50 if n > 1 else .38, 0, 2, 3); o.tige([(a * 1.42, yb, .42), (a * 1.36, yb + .16, .34)], .008, NOIR).s_(a * 1.36, yb + .17, .335, .018, .026, .018, NOIR, 8, 5)
     if n > 1: tasse(o, 0, yb, .52, ORANGE)
     for a in ([0] if n == 1 else [-.52, .52]): fauteuil_y(o, a, y, -.42, 0, min(4, n + 1))
-    # décor du fond
-    z = -1.62; L = 6.2
-    if n == 1:
-        for a in (-1.6, 0, 1.6): o.b(a, 0, z, 1.56, 2.3, .07, "2f6fd6" if a else "2a5fc0", .012)
-        o.b(0, .86, z + .05, 2.9, 1.36, .05, NUIT, .012).b(0, .93, z + .08, 2.74, 1.22, .012, "2360c4", 0, brille=True)      # l'écran, où passent les images
-    else:
-        o.b(0, y, z, L, 2.55, .12, NUIT, .02)
-        fond = ["", "", "2360c4", "1a55c0", "0f49b8"][n]
-        if n == 2: o.b(0, y + .75, z + .06, 4.2, 1.55, .03, fond, .008, brille=True); carte(o, 0, y + 1.05, z + .08, 3.7, 1.05, "9cc7ff"); [o.b(a, y + .3, z + .06, .75, 2.0, .03, MARINE, .01) for a in (-2.6, 2.6)]
-        else:
-            o.b(0, y + .42, z + .06, 5.9 if n == 3 else 6.05, 2.0, .03, fond, .008, brille=True); carte(o, 0, y + .80, z + .08, 5.0, 1.35, "8ec4ff")
-            o.b(0, y + .46, z + .082, 5.8, .20, .01, ORANGE, 0, brille=True).b(-1.0, y + .52, z + .092, 3.2, .07, .006, BLANC, 0, brille=True).b(2.3, y + 2.12, z + .09, .9, .20, .01, "e02828", 0, brille=True)
-        if n == 4:
-            for a in (-1, 1):
-                with o.en(a * 3.30, y, z + .52, -a * 52): o.b(0, 0, 0, 1.3, 2.55, .10, NUIT, .02).b(0, .42, .055, 1.16, 2.0, .02, "1b5fd6", .004, brille=True); [o.b(0, .7 + i * .42, .068, .9, .20, .006, ["8ec4ff", ORANGE, "8ec4ff", "cfe4ff"][i], 0, brille=True) for i in range(4)]
+    fond(o, n, y, -1.62, ["", "2f6fd6", "2360c4", "1a55c0", "1549b0"][n], CIEL, "jt")
 
 
 def fauteuil_y(o, x, y, z, ry, n):
     with o.en(0, y, 0): fauteuil(o, x, z, ry, n, NOIR)
 
 
-def carte(o, x, y, z, l, h, col, brille=True):
-    """Planisphère simplifié, fait de petits blocs."""
-    lignes = ["..##.....###.####......", ".#####.#..#########....", ".####...############...", "..###...###.#######.#..", "...##..#####.####......", "....#...####..##.#.....", "...###...###....#.#....", "...###...##......###...", "...##....#.......###...", "...#..................."]
-    a, b = l / 23, h / 10
-    for j, r in enumerate(lignes):
-        i = 0
-        while i < len(r):
-            if r[i] == "#":
-                k = i
-                while k < len(r) and r[k] == "#": k += 1
-                o.b(x - l / 2 + (i + k) / 2 * a, y + h - (j + 1) * b, z, (k - i) * a - .01, b - .012, .008, col, 0, brille=brille); i = k
-            else: i += 1
-
-
 def debat(o, n):
     """La table des débats : un fer à cheval ouvert vers les caméras, l'animateur au fond, les invités autour."""
     P, S = "4b2a78", "2a1a48"; y = 0 if n == 1 else .10; zc = .45
-    if n > 1: o.b(0, 0, -.30, 6.4, .10, 4.4, ["", "", "4a3a66", "35235a", "24163f"][n], .03)
+    estrade(o, n, -.30, 6.4, 4.4, ["", "", "5a4a80", "46327a", "35236a"][n], "c9a3ff")
     if n > 2: o.arc(0, .10, zc, 2.62, 2.70, .012, 0, 360, ORANGE if n == 4 else "c9a3ff", 40, brille=True)
     if n == 1: o.c(0, 0, 0 + zc, .62, .05, NOIR, n=18).c(0, .05, zc, .10, .62, ACIER, n=10).c(0, .68, zc, 1.15, .06, CHENE, n=28, bis=.012)
     else:
@@ -268,50 +201,12 @@ def debat(o, n):
         A = math.radians(a); x, z = math.cos(A) * r, zc + math.sin(A) * r
         with o.en(0, y, 0): fauteuil(o, x, z, -a - 90, min(4, n + 1), ORANGE if i == 0 else [None, MARINE, P, P, "6d3fb0"][n])
         k = .82 if n == 1 else 1.28; papiers(o, math.cos(A) * k, y + (.74 if n == 1 else .70), zc + math.sin(A) * k, -a, 1, i); tasse(o, math.cos(A + .25) * k, y + (.74 if n == 1 else .70), zc + math.sin(A + .25) * k, BLANC)
-    # décor du fond
-    z = -2.35; L = 6.2
-    if n == 1:
-        for a in (-1.6, 0, 1.6): o.b(a, 0, z, 1.56, 2.3, .07, "7a4fb8" if a else "68409f", .012)
-        o.b(0, .86, z + .05, 2.9, 1.36, .05, NUIT, .012).b(0, .93, z + .08, 2.74, 1.22, .012, "5a2a9a", 0, brille=True)
-    else:
-        o.b(0, y, z, L, 2.55, .12, S, .02)
-        if n == 2: o.b(0, y + .75, z + .06, 4.2, 1.55, .03, "6a3ab0", .008, brille=True); [o.b(a, y + .3, z + .06, .75, 2.0, .03, P, .01) for a in (-2.6, 2.6)]
-        else: o.b(0, y + .42, z + .06, 5.9 if n == 3 else 6.05, 2.0, .03, "6a3ab0", .008, brille=True)
-        if n == 4:
-            for a in (-1, 1):
-                with o.en(a * 3.30, y, z + .52, -a * 52): o.b(0, 0, 0, 1.3, 2.55, .10, S, .02).b(0, .42, .055, 1.16, 2.0, .02, "7a45c8", .004, brille=True); [o.b(0, .7 + i * .42, .068, .9, .20, .006, ["c9a3ff", ORANGE, "c9a3ff", "efe6ff"][i], 0, brille=True) for i in range(4)]
+    fond(o, n, y, -2.35, ["", "7a4fb8", "6a3ab0", "5a2fa0", "4c2590"][n], "c9a3ff", "debat", "8a5a3a")
 
 
 def debat_places(n):
     """Angles des sièges autour de la table (270 = au fond) : l'animateur d'abord, puis les invités. Les mêmes que dans monde.gd."""
     return [270, 200, 340] if n < 3 else [270, 222, 318, 180, 0]
-
-
-def lumiere(o, n):
-    def spot(x, y, z, k=1.0, led=False):
-        with o.en(x, y, z, 0, 40, k=k):
-            if led: o.b(0, -.02, 0, .52, .36, .07, NOIR, .012).b(0, 0, .036, .46, .30, .01, "fff6df", 0, brille=True)
-            else: o.c(0, 0, -.16, .10, .26, NOIR, .13, 12, "z").c(0, 0, .10, .115, .012, "fff1c4", n=12, axe="z", brille=True); [o.b(0, .13 * s - .005, .16, .24, .01, .13, NOIR, 0, rx=-24 * s) for s in (-1, 1)]
-    def pied(x, z, h):
-        for i in range(3): a = math.radians(30 + i * 120); o.tige([(x + math.cos(a) * .34, .02, z + math.sin(a) * .34), (x, .55, z)], .014, NOIR)
-        o.c(x, .40, z, .020, h - .40, GRIS, n=7)
-    if n == 1: pied(0, 0, 1.9); o.b(0, 1.72, .06, .62, .62, .20, NOIR, .02, rx=24).b(0, 1.74, .19, .56, .56, .02, "fff4d6", .004, rx=24, brille=True)
-    elif n == 2: [(pied(a, 0, 2.0), spot(a, 2.05, 0, 1.2)) for a in (-.45, .45)]
-    else:
-        l = 2.6
-        for a in (-l / 2, l / 2): o.b(a, 0, 0, .50, .04, .60, NOIR, .01).b(a, 0, 0, .10, 2.55, .10, GRIS, .01)
-        for d in ((-.09, 0), (.09, 0), (0, .15)): o.c(-l / 2, 2.55 + d[1], d[0], .020, l, ACIER, n=6, axe="x")
-        for i in range(9): a = -l / 2 + i * l / 8; o.tige([(a, 2.55, -.09), (a + l / 16, 2.70, 0), (a, 2.55, .09)], .010, ACIER, 4)
-        for i in range(4): spot(-.95 + i * .63, 2.40, .02, 1.05, n == 4)
-
-
-def gradin(o, n):
-    col = [None, "8a5a34", ROUGE, ROUGE, "c5281f"][n]; R = [0, 1, 2, 2, 3][n]; k = [0, 3, 4, 5, 5][n]; L = 3.4
-    for r in range(R):
-        z = .55 - r * .80; h = 0 if n < 3 else .02 + r * .28
-        if n > 2: o.b(0, 0, z - .05, L + .1, h + .06, .84, "39435c", .015).b(0, h + .055, z + .355, L + .08, .012, .02, ORANGE if n == 4 else ACIER, 0, brille=n == 4)
-        for i in range(k):
-            with o.en(-L / 2 + L / k * (i + .5), h + (.05 if n > 2 else 0), z): fauteuil(o, 0, 0, 0, 1, col) if n < 3 else (o.b(0, 0, -.02, .10, .36, .30, NOIR, .01), o.b(0, .36, .02, .52, .10, .46, col, .025, seg=2), o.b(0, .42, -.22, .52, .48, .10, col, .025, rx=-8, seg=2))
 
 
 def console(o, n):
@@ -331,17 +226,6 @@ def console(o, n):
     if n == 4: [ecran(o, a, 1.24, -.26 + abs(a) * .10, .62, .34, r, graine=20 + i, fond="17407c", pied=False) for i, (a, r) in enumerate(E)]
     tasse(o, l / 2 - .14, .75, .22, ORANGE)
     fauteuil(o, 0, .78, 180, n, [None, "8a5a34", MARINE, NOIR, NOIR][n])
-
-
-def mur(o, n):
-    """Mur d'écrans de la régie (regarde vers +Z)."""
-    L = {1: (2, 1), 2: (3, 1), 3: (3, 2), 4: (4, 2)}[n]; w, h = [0, .95, .95, .98, .98][n], .58; W = L[0] * w
-    if n == 1: o.b(0, 0, 0, W + .1, .70, .45, BOIS, .012); y = .70
-    else: o.b(0, 0, -.06, W + .16, .62 + L[1] * h + .10, .12, ["", "", "4a5364", "2b3345", NUIT][n], .015); y = .62
-    for i in range(L[0]):
-        for j in range(L[1]): ecran(o, -W / 2 + w * (i + .5), y + j * h + (0 if n == 1 else .02), .02, w - .04, h - .04, 0, ["17407c", "0f4f7a", "3a2f7a", "17407c"][(i + j) % 4], n * 7 + i * 3 + j, n == 1, ep=.05)
-    if n > 2: o.b(0, y + L[1] * h + .04, .01, W, .03, .03, CIEL if n == 4 else ORANGE, 0, brille=True)
-    if n > 1: o.b(0, .10, .02, W, .40, .30, ton(NUIT, .12), .015)
 
 
 def serveur(o, n):
@@ -450,18 +334,6 @@ def tableau(o, n):
         for i in range(3): o.b(L * .32, y + H * (.70 - i * .16), .037, L * .24, .05, .005, "dfeaff", 0, brille=True)
 
 
-def tablecafe(o, n):
-    c = [None, "8a5a34", ORANGE, MARINE, "e98a3a"][n]; k = [0, 2, 3, 4, 4][n]; r = [0, .40, .48, .55, .62][n]
-    o.c(0, 0, 0, r * .55, .035, NOIR, n=18, bis=.008).c(0, .03, 0, .04, .68, ACIER, n=10).c(0, .70, 0, r, .045, [None, BOIS, CHENE, BLANC, BLANC][n], n=24, bis=.012)
-    for i in range(k):
-        a = 45 + i * 360 / k
-        with o.en(math.cos(math.radians(a)) * (r + .38), 0, math.sin(math.radians(a)) * (r + .38), -a - 90):
-            if n < 4: fauteuil(o, 0, 0, 0, 1, c)
-            else: o.c(0, 0, 0, .20, .03, NOIR, n=14).c(0, .03, 0, .03, .36, ACIER, n=8).b(0, .38, .02, .54, .10, .50, c, .04, seg=2).b(0, .46, -.22, .54, .34, .10, c, .04, rx=-8, seg=2)
-    tasse(o, .15, .745, .12); tasse(o, -.18, .745, -.08, MARINE); o.c(.02, .745, -.20 if n > 1 else .2, .10, .015, BLANC, n=14).s_(.02, .78, -.20 if n > 1 else .2, .055, .035, .045, "d99a4e", 8, 5)
-    if n > 2: pot(o, 0, .745, .06, .42, n, ORANGE)
-
-
 def canape(o, n):
     c = [None, "a8693f", "2f7f79", MARINE, "e07b2e"][n]; l = [0, 1.5, 1.9, 2.2, 2.4][n]; m = 2 if n < 3 else 3
     o.b(0, .08, 0, l, .26, .82, ton(c, -.18), .04, seg=2).b(0, .30, -.34, l, .50, .20, c, .055, rx=-6, seg=2)
@@ -471,22 +343,6 @@ def canape(o, n):
     if n > 1: o.b(-l / 2 + .32, .47, -.06, .34, .32, .12, ORANGE if n != 4 else MARINE, .05, 18, -18, seg=2)
     if n > 2: o.b(l / 2 - .34, .47, -.06, .34, .32, .12, OR, .05, -18, -18, seg=2)
     if n > 1: z = .95; o.b(0, .34, z, .95 if n < 4 else 1.15, .045, .50, CHENE if n < 4 else BLANC, .015); [o.b(a * .40, 0, z + b, .045, .34, .045, NOIR, .006) for a in (-1, 1) for b in (-.18, .18)]; papiers(o, .18, .385, z, 12, 2, n); tasse(o, -.22, .385, z)
-
-
-def cuisine(o, n):
-    l = [0, 1.4, 2.2, 3.0, 3.2][n]; T = [None, BOIS, BLANC, BLANC, "f1ece2"][n]
-    if n == 1:
-        o.b(0, .70, 0, l, .05, .60, BOIS, .012); [o.b(a * .62, 0, b, .05, .70, .05, ton(BOIS, -.2), .006) for a in (-1, 1) for b in (-.24, .24)]
-        o.b(-.35, .75, -.05, .24, .30, .24, NOIR, .015).c(-.35, .77, .05, .06, .12, "6b3b22", n=10); [tasse(o, .05 + i * .11, .75, .05 * (-1) ** i, [ORANGE, BLANC, MARINE][i]) for i in range(3)]; o.b(.50, .75, -.05, .30, .20, .24, ACIER, .02); return
-    k = int(l / .55)
-    for i in range(k): x = -l / 2 + l / k * (i + .5); o.b(x, .08, -.02, l / k - .01, .80, .60, T if n < 4 or i % 2 else MARINE, .008).b(x, .14, .285, l / k - .06, .68, .016, ton(T, -.06) if n < 4 or i % 2 else ton(MARINE, .1), .006).b(x + l / k * .32, .60, .30, .02, .14, .02, ACIER, .004)
-    o.b(0, 0, -.04, l - .06, .08, .52, NOIR, 0).b(0, .88, 0, l + .04, .05, .68, ["", "", CHENE, "39435c", ACAJOU][n], .012)
-    with o.en(-l / 2 + .40, .93, -.08): o.b(0, 0, 0, .46, .42, .38, ROUGE if n > 2 else NOIR, .025).b(0, .06, .15, .36, .16, .10, NUIT, .008).b(0, .30, .19, .30, .06, .01, "ffd27a", 0, brille=True).c(-.08, .06, .16, .032, .08, BLANC, n=9).c(.08, .06, .16, .032, .08, BLANC, n=9)
-    o.b(.12, .925, 0, .46, .012, .36, ACIER, .004).tige([(.12, .93, -.24), (.12, 1.16, -.24), (.12, 1.18, -.10)], .014, ACIER)
-    for i in range(3): tasse(o, .48 + i * .10, .93, .08, [ORANGE, BLANC, CIEL][i])
-    if n > 2: o.b(l / 2 - .33, 0, -.02, .66, 1.75, .66, "dfe4ea", .02).b(l / 2 - .33, 1.10, .315, .62, .02, .01, GRIS, 0).b(l / 2 - .55, .70, .33, .03, .30, .03, ACIER, .006).b(l / 2 - .55, 1.20, .33, .03, .30, .03, ACIER, .006)
-    if n > 2: o.b(-.35, 1.62, -.26, l * .5, .05, .26, CHENE, .008); [o.b(-.95 + i * .22, 1.67, -.26, .12, .20 + .05 * (i % 2), .12, [ORANGE, OR, VERT, ROUGE, MARINE][i], .012) for i in range(5)]; o.b(-.35, .93, -.33, l * .55, 1.2, .03, "e6d6bb", .004)
-    if n == 4: o.b(.30, .93, .12, .80, .30, .34, "cfe6f7", .01).b(.30, .97, .12, .72, .03, .28, "fff1c4", 0, brille=True); [o.s_(.02 + i * .14, 1.03, .12, .05, .035, .07, "d99a4e", 8, 5) for i in range(5)]
 
 
 def distrib(o, n):
@@ -500,23 +356,6 @@ def distrib(o, n):
             for i in range(5): o.b(x - .34 + i * .12, .68 + j * .26, .388, .075, .16, .014, [ORANGE, OR, "43a05f", ROUGE, "2f6fd6", "a77bff"][(i + j * 2 + q) % 6], .004)
         o.b(x + .32, .95, .385, .14, .34, .01, NUIT, .003).b(x + .32, 1.18, .392, .10, .07, .004, "43d17e", 0, brille=True).b(x - .10, .22, .385, .56, .18, .02, NUIT, .006)
         if n == 4: o.b(x, 1.72, .385, .80, .10, .01, CIEL, 0, brille=True)
-
-
-def etagere(o, n):
-    H = [0, 1.7, 1.9, 2.05, 2.15][n]; L = 2.1; c = [None, BOIS, ton(BOIS, -.15), ACIER, MARINE][n]; P = .46 if n < 4 else .80
-    for a in ([-1, 1] if n < 3 else [-1, 0, 1]): o.b(a * (L / 2 - .02), 0, 0, .045, H, P, c, .006)
-    k = [0, 4, 5, 5, 6][n]; al = random.Random(n)
-    for j in range(k + 1): o.b(0, .06 + j * (H - .10) / k, 0, L, .03, P, ton(c, .10), .004)
-    for f in ([1] if n < 4 else [1, -1]):
-        for j in range(k):
-            x = -L / 2 + .08; y = .09 + j * (H - .10) / k; hh = (H - .10) / k - .05
-            while x < L / 2 - .24:
-                if al.random() < (.5 if n < 3 else .18): w = min(.28, L / 2 - .06 - x); q = al.choice(["c99a62", "b98752", "d8ae78"]); o.b(x + w / 2, y, f * (P / 2 - .20), w - .02, hh * .82, .34, q, 0).b(x + w / 2, y + hh * .35, f * (P / 2 - .20) + f * .172, .12, .07, .006, BLANC, 0); x += w
-                else:
-                    q = al.choice([MARINE, ORANGE, "43a05f", ROUGE, OR, "7a4fa3", "e6e9ee"])
-                    for i in range(2): o.b(x + .05, y, f * (P / 2 - .17), .088, hh * .86, .27, q, 0).b(x + .05, y + hh * .5, f * (P / 2 - .17) + f * .137, .05, .08, .003, BLANC, 0); x += .096
-                    x += .02
-    if n == 4: [(o.c(a * (L / 2 + .01), 1.05, 0, .17, .03, ACIER, n=16, axe="x"), o.c(a * (L / 2 + .02), 1.05, 0, .05, .06, ORANGE, n=10, axe="x")) for a in (1,)]; o.b(0, H, 0, L, .04, P, ton(c, .1), .006)
 
 
 def rayonnage(o, n):
@@ -548,29 +387,6 @@ def menage(o, n):
         with o.en(0, 0, .95): seau(-.2, 0, ROUGE); balai(.15, 0, "2f6fd6")
 
 
-def presse(o, n):
-    """La machine qui imprime : simple copieur, puis vraie rotative. L'ouvrier est du côté +Z."""
-    if n == 1:
-        o.b(0, 0, 0, 1.3, .70, .70, BOIS, .012).b(-.15, .70, 0, .80, .34, .56, "e6e9ee", .025).b(-.15, 1.04, .02, .76, .05, .50, "bfc6d0", .012).b(.22, .92, .285, .16, .08, .01, CIEL, 0, brille=True).b(-.25, .78, .33, .46, .02, .20, BLANC, .002); papiers(o, .48, .70, .05, 5, 9, 1); return
-    if n == 2:
-        for x in (-.95, .55): o.b(x, .05, 0, 1.0, .92, .80, "dfe4ea", .03).b(x, .97, 0, 1.04, .10, .82, "39435c", .02).b(x, .20, .405, .86, .22, .02, "bfc6d0", .006).b(x, .46, .405, .86, .22, .02, "bfc6d0", .006).b(x + .28, 1.07, .22, .30, .16, .06, NUIT, .01, rx=-30).b(x + .28, 1.10, .25, .24, .10, .02, CIEL, 0, rx=-30, brille=True).b(x - .62 if x < 0 else x + .62, .55, 0, .30, .04, .50, "bfc6d0", .006); papiers(o, x - .62 if x < 0 else x + .62, .59, 0, 0, 6, 3)
-        o.b(-.20, .40, 0, .52, .10, .50, GRIS, .01); return
-    m = 3 if n == 3 else 4; w = .92; L = m * w; c = MARINE if n == 3 else "e6e9ee"
-    o.b(0, 0, 0, L + .9, .12, 1.5, NOIR, .02)
-    for i in range(m):
-        x = -L / 2 + w * (i + .5)
-        o.b(x, .12, -.05, w - .08, 1.30, 1.25, c, .04, seg=2).b(x, 1.42, -.05, w - .16, .10, 1.05, ton(c, -.15), .02).b(x, .60, .585, w - .24, .56, .02, NUIT, .008)
-        for k in (0, 1): o.c(x - (w - .26) / 2, .74 + k * .24, .60, .085, w - .26, [CIEL, "e0457b", OR, "3a3f4a"][i] if k else ACIER, n=14, axe="x")
-        o.b(x, .24, .585, .30, .22, .02, ORANGE, .008).c(x + .28, 1.52, .30, .04, .10, ["43d17e", "43d17e", ORANGE, "43d17e"][i], n=10, brille=True)
-    # bande de papier qui passe au-dessus, bobine à gauche, journaux à droite
-    P = [(-L / 2 - .30, .55), (-L / 2 - .10, 1.72), (L / 2 - .1, 1.72), (L / 2 + .25, 1.0)]
-    for a, b in zip(P, P[1:]): o.prisme([a, b, (b[0], b[1] - .015), (a[0], a[1] - .015)], -.55, -.12, BLANC, "z")
-    o.c(-L / 2 - .30, .52, -.56, .36, .46, BLANC, n=20, axe="z").c(-L / 2 - .30, .52, -.62, .07, .58, NOIR, n=10, axe="z")
-    o.b(L / 2 + .32, .12, -.05, .62, .62, .95, c, .03).b(L / 2 + .34, .74, -.05, .54, .03, .80, GRIS, .006); [papiers(o, L / 2 + .34, .77, -.25 + i * .35, 90, 7, i) for i in range(2)]
-    ecran(o, L / 2 + .1, 1.42 if n == 3 else 1.42, .45, .34, .22, -10, graine=3, pied=False)
-    if n == 4: o.b(0, 1.50, .52, L - .1, .03, .03, CIEL, 0, brille=True); [o.tige([(-L / 2, .12, z), (-L / 2, 1.95, z), (L / 2, 1.95, z), (L / 2, .12, z)], .022, ORANGE) for z in (.70,)]
-
-
 def papier(o, n):
     def palette(x, z): [o.b(x, .07, z - .42 + i * .21, 1.05, .025, .15, BOIS, .003) for i in range(5)]; [o.b(x + a, 0, z, .10, .07, .95, ton(BOIS, -.2), .003) for a in (-.45, 0, .45)]
     if n < 3:
@@ -581,32 +397,6 @@ def papier(o, n):
     for i in range(3 if n == 3 else 5):
         x = [-.28, .28, 0, -.28, .28][i]; y = [.095, .095, .62, .62, 1.14][i]; z = 0
         o.c(x, .095, [-.24, -.24, .26][i], .26, .85, BLANC, n=20, bis=.01).c(x, .945, [-.24, -.24, .26][i], .06, .006, "8a5a34", n=10) if n == 3 else (o.c([-.28, .28, 0][i % 3] if i < 3 else [-.28, .28][i - 3], .095 + (.80 if i > 2 else 0), [-.24, -.24, .26][i % 3], .26, .78, BLANC, n=20, bis=.01), o.b([-.28, .28, 0][i % 3], .40, [-.24, -.24, .26][i % 3], .53, .06, .53, ORANGE, .02) if i < 3 else None)
-
-
-def pliage(o, n):
-    """Table de pliage et de coupe des journaux."""
-    c = [None, BOIS, ACIER, "2f6fd6", MARINE][n]; l = [0, 1.6, 1.8, 2.0, 2.2][n]
-    o.b(0, .78, 0, l, .06, .95, ton(c, .12), .012); [o.b(a * (l / 2 - .08), 0, b * .38, .08, .78, .08, ton(c, -.15), .008) for a in (-1, 1) for b in (-1, 1)]; o.b(0, .22, 0, l - .2, .04, .80, ton(c, -.1), .006)
-    for i in range(n + 1): papiers(o, -l / 2 + .25 + i * .32, .84, -.18 + .1 * (i % 2), 0, 3 + i * 2, i)
-    if n > 1: o.b(l / 2 - .40, .84, -.08, .60, .40, .60, NOIR if n < 4 else BLANC, .03).b(l / 2 - .40, .92, .225, .46, .10, .02, ORANGE, .006); o.tige([(l / 2 - .10, 1.0, .0), (l / 2 - .02, 1.45, .12)], .02, ROUGE)
-    if n > 2: [o.c(-l / 2 + .1 + i * .16, .85, -.42, .035, .84, ACIER, n=8, axe="z") for i in range(5)]
-    if n == 4: o.b(l / 2 - .40, 1.24, -.08, .50, .02, .40, CIEL, 0, brille=True); ecran(o, l / 2 - .40, 1.26, -.1, .34, .22, 0, graine=2)
-    for i in range(min(3, n)): o.b(-.5 + i * .42, .26, .05, .34, .10 + .05 * i, .44, BLANC, .008).b(-.5 + i * .42, .26, .05, .05, .105 + .05 * i, .45, ORANGE, .004)
-
-
-def imprimante(o, n):
-    """Grande imprimante des textes du journal télévisé ; l'imprimeur est du côté +Z."""
-    c = [None, "d9d3c4", BLANC, "dfe6f2", "2a3350"][n]; l = [0, 1.15, 1.45, 1.75, 2.1][n]; h = [0, .82, .92, .98, 1.02][n]
-    o.b(0, .06, 0, l, h - .06, .80, c, .03, seg=2)
-    for a in (-1, 1): o.b(a * (l / 2 - .12), 0, 0, .10, .08, .66, NOIR, .01)
-    for i in range(2 if n < 3 else 3): o.b(0, .14 + i * .20, .405, l - .16, .17, .02, ton(c, -.10 if n < 4 else .12), .008).b(0, .26 + i * .20, .42, .30, .02, .02, NOIR, 0)
-    o.b(-l * .16, h, -.08, l * .58, .13, .56, ton(c, -.12) if n < 4 else NUIT, .03).b(-l * .16, h + .13, -.08, l * .60, .035, .58, NOIR, .012)
-    o.b(l * .32, h, .02, l * .30, .02, .44, NOIR, .006); papiers(o, l * .32, h + .02, .02, 4, 2 + n, n)          # sortie des feuilles
-    with o.en(-l * .16, h + .02, .30, 0, -35): o.b(0, 0, 0, .34, .05, .22, NOIR, .01).b(0, .05, 0, .28, .008, .16, "7fe3b0", 0, brille=True)
-    o.b(l / 2 - .06, h * .55, .405, .05, .05, .012, "43d17e", 0, brille=True)
-    if n > 1: ecran(o, -l / 2 + .26, h + .16, -.14, .42, .27, 14, graine=n, pied=False); o.b(-l / 2 + .26, h + .10, -.16, .05, .08, .04, NOIR, 0)
-    if n > 2: o.b(l / 2 + .16, .10, .05, .34, .05, .60, NOIR, .01); papiers(o, l / 2 + .16, .15, .05, 0, 9, 4); o.b(0, h - .08, .41, l - .1, .035, .012, ORANGE, 0, brille=True)
-    if n == 4: o.b(l * .32, h + .30, -.16, l * .30, .34, .30, c, .03).b(l * .32, h + .34, -.005, l * .24, .20, .012, "1d4f8f", 0, brille=True)
 
 
 def roue(o, x, z, r=.33, l=.22):
@@ -667,23 +457,11 @@ def parabole(o, n):
     if n == 4: [o.tige([(a * .8, .16, -.75), (a * .12, 4.6, -.75)], .035, ROUGE) for a in (-1, 1)]; [o.tige([(-.72 + .09 * i, .55 + i * .55, -.75), (.72 - .09 * i, .55 + i * .55, -.75)], .02, BLANC, 4) for i in range(7)]; o.s_(0, 4.68, -.75, .09, .09, .09, "ff3b30", 10, 6, True)
 
 
-def plante(o, n):
-    if n == 1: pot(o, 0, 0, 0, 1.25, 2, TERRE)
-    elif n == 2: plante_haute(o, 0, 0, 1.45, 1.0, 3, TERRE)
-    elif n == 3: plante_haute(o, 0, 0, 1.95, 1.25, 5, BLANC); pot(o, .52, 0, .28, .9, 7, ORANGE)
-    else: o.b(0, 0, 0, 1.25, .46, .55, BLANC, .03, seg=2).b(0, .06, .28, 1.0, .03, .01, ORANGE, 0, brille=True); [plante_sans_pot(o, -.38 + i * .38, .44, 0, [1.35, 1.75, 1.25][i], i) for i in range(3)]
-
-
-def plante_sans_pot(o, x, y, z, h, g):
-    al = random.Random(g)
-    for i in range(9):
-        a = i * 2.4 + g; e = al.uniform(.22, .42); q = .55 + .45 * ((i * 4) % 9) / 8
-        o.feuille([(x + math.cos(a) * e * t ** 1.6, y + h * q * math.sin(min(1.75, t * 1.65)) * .8, z + math.sin(a) * e * t ** 1.6) for t in (.06, .4, .75, 1.1)], .08, ton(VERT, al.uniform(-.22, .20)))
-
-
-MEUBLES = {"bureau": bureau, "bureauchef": bureauchef, "comptoir": comptoir, "sieges": sieges, "camera": camera, "plateau": plateau, "lumiere": lumiere, "gradin": gradin, "console": console, "mur": mur,
-           "serveur": serveur, "reseau": reseau, "atelier": atelier_, "montage": montage, "cabine": cabine, "table": table, "tableau": tableau, "tablecafe": tablecafe, "canape": canape, "cuisine": cuisine, "distrib": distrib,
-           "etagere": etagere, "rayonnage": rayonnage, "menage": menage, "presse": presse, "papier": papier, "pliage": pliage, "imprimante": imprimante, "debat": debat, "camionnette": camionnette, "parabole": parabole, "plante": plante}
+MEUBLES = {"bureau": bureau, "bureauchef": bureauchef, "camera": camera, "plateau": plateau, "console": console, "serveur": serveur, "reseau": reseau, "atelier": atelier_, "montage": montage, "cabine": cabine, "table": table, "tableau": tableau,
+           "canape": canape, "distrib": distrib, "rayonnage": rayonnage, "menage": menage, "papier": papier, "debat": debat, "camionnette": camionnette, "parabole": parabole}
+MEUBLES.update(NOUVEAUX)
+MEUBLES.update({"tapis_" + k: f for k, f in TAPIS.items()})
+MEUBLES.update({"deco_" + k: deco(k) for k in DECOS})
 MEUBLES.update(SALLES)
 
 
@@ -716,7 +494,7 @@ def poubelle(o): o.c(0, 0, 0, .20, .62, "2f7f5a", .24, 14, bis=.01).c(0, .62, 0,
 
 FIXES = {"porte": porte, "porte_vitree": porte_vitree, "arbre": arbre, "buisson": buisson, "fleurs": fleurs, "banc": banc, "kiosque": kiosque, "poubelle": poubelle,
          "taxi": lambda o: voiture(o, "f2b21b", True), "voiture_rouge": lambda o: voiture(o, "c8342b"), "voiture_blanche": lambda o: voiture(o, "eceef1"), "voiture_bleue": lambda o: voiture(o, "3b7fc4"), "voiture_verte": lambda o: voiture(o, "4f9a6a")}
-FIXES.update(VILLE); FIXES.update(DECOR)
+FIXES.update(VILLE); FIXES.update(DECOR); FIXES.update(FIXES5)
 
 
 def tous():
@@ -725,7 +503,9 @@ def tous():
 
 
 def fabrique(nom, f):
-    o = Objet(nom); f(o); return o.objet()
+    o = Objet(nom); f(o); ob = o.objet(); r = reperes(nom, o)
+    if r: ob["reperes"] = json.dumps(r, separators=(",", ":"))
+    return ob
 
 
 def vide():
@@ -734,7 +514,7 @@ def vide():
 
 def ecrire(fichier):
     """Format maison : positions, normales, couleurs (alpha 0 = lumineux) et triangles, prêts à être lus d'un bloc par le jeu, puis compressés."""
-    import json, struct, zlib
+    import struct, zlib
     import numpy as np
     T, corps = {}, b""
     for ob in bpy.context.scene.objects:
@@ -747,6 +527,7 @@ def ecrire(fichier):
         u, inv = np.unique(q, axis=0, return_inverse=True); inv = inv.reshape(-1); tri = np.empty(len(me.loop_triangles) * 3, "i4"); me.loop_triangles.foreach_get("loops", tri); I = inv[tri].reshape(-1, 3)[:, [0, 2, 1]].reshape(-1)
         d = (u[:, :3] / 512).astype("<f4").tobytes() + (u[:, 3:6] / 64).astype("<f4").tobytes() + (u[:, 6:10] / 255).astype("<f4").tobytes() + I.astype("<i4").tobytes()
         T[ob.name] = [len(u), len(I), len(corps), [round(float(x), 3) for x in np.concatenate([lo, hi])]]; corps += d
+        if "reperes" in ob: T[ob.name].append(json.loads(ob["reperes"]))
     j = json.dumps(T, separators=(",", ":")).encode(); j += b" " * (-len(j) % 4); os.makedirs(os.path.dirname(fichier), exist_ok=True)
     b = struct.pack("<I", len(j)) + j + corps; open(fichier, "wb").write(struct.pack("<I", len(b)) + zlib.compress(b, 9)); return len(b)
 

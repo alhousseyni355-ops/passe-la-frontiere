@@ -114,13 +114,13 @@ func construire() -> void:
 	_eau = Maquette.matiere(CODE_EAU)
 	# Sols : pavés partout, puis trottoirs, rues et jardins
 	_sol([Rect2(-190, -140, 460, 202), Rect2(-190, 88, 460, 110)], "paves", RUE - 0.06)
-	_sol([Rect2(-170, 45, 420, 4), Rect2(-170, 57, 420, 5), Rect2(-6, -4, 6, 49), Rect2(0, -4, 69, 4), Rect2(65, 0, 4, 45), Rect2(33, 31, 32, 2), Rect2(33, 33, 2, 12),
+	_sol([Rect2(-170, 45, 420, 4), Rect2(-170, 57, 420, 5), Rect2(-6, -4, 6, 49), Rect2(0, -4, 69, 4), Rect2(65, 0, 4, 45), Rect2(42, 29, 23, 2), Rect2(42, 31, 1, 14),
 		Rect2(-14.5, -4, 2.5, 49), Rect2(-14.5, -13, 260, 3), Rect2(79, -4, 4, 49), Rect2(-170, 88, 420, 4)], "trottoir", RUE - 0.03)
 	_sol([Rect2(-170, 49, 420, 8), Rect2(-12, -120, 6, 165), Rect2(-12, -10, 262, 6), Rect2(69, -120, 10, 165), Rect2(70, 57, 8, 5), Rect2(-170, 103.5, 420, 7)], "goudron", RUE - 0.04)
 	_sol([Rect2(-12, 45, 6, 4), Rect2(69, 45, 10, 4), Rect2(70, 57, 8, 5), Rect2(70, 88, 8, 4)], "goudron", RUE - 0.02)
 	_sol([Rect2(-61, -61, 46, 55)], "gazon", RUE - 0.02)
 	_sol([Rect2(-33, -61, 6, 55)], "trottoir", RUE - 0.015)
-	_sol([Rect2(35, 33, 30, 12)], "goudron", RUE, self, Color(1.12, 1.12, 1.16))
+	_sol([Rect2(43, 31, 22, 14)], "goudron", RUE, self, Color(1.12, 1.12, 1.16))
 	var e := Maquette.new()
 	e.sol(Rect2(-170, 62.3, 420, 25.7), FLEUVE, 1.0)
 	e.poser(self, _eau, false)
@@ -145,9 +145,14 @@ func construire() -> void:
 		m.boite(Vector3(-20 + i * 9.0, RUE - 1.9, 62.44), Vector3(0.7, 3.7, 0.12), pierre.lightened(0.18), 0.0, 0.8)
 	m.boite(Vector3(40, FLEUVE + 0.25, 62.7), Vector3(420, 0.5, 0.7), pierre.darkened(0.15), 0.0, 1.0)
 	# Tapis rouge et marche de l'entrée
-	m.boite(Vector3(14.5, RUE + 0.05, 45.6), Vector3(4.0, 0.1, 1.2), Color("e9dfc9"), 0.0, 1.0)
-	m.boite(Vector3(14.5, 0.012, 43.9), Vector3(1.9, 0.02, 2.0), Color("c2402f"), 0.0, 1.0)
-	m.boite(Vector3(14.5, RUE + 0.105, 45.6), Vector3(1.9, 0.015, 1.2), Color("c2402f"), 0.0, 1.0)
+	var e2: float = Donnees.plan.entree
+	m.boite(Vector3(e2, RUE + 0.05, 45.7), Vector3(5.0, 0.1, 1.4), Color("e9dfc9"), 0.0, 1.0)
+	m.boite(Vector3(e2, 0.012, 43.7), Vector3(2.6, 0.02, 2.2), Color("2c3a55"), 0.0, 1.0)
+	m.boite(Vector3(e2, RUE + 0.105, 45.7), Vector3(2.6, 0.015, 1.4), Color("2c3a55"), 0.0, 1.0)
+	for k in [-1, 1]:                      # la marquise de l'entrée
+		m.boite(Vector3(e2 + k * 2.2, 1.18, 46.1), Vector3(0.12, 2.5, 0.12), Color("4d5f73"), 0.0, 1.0)
+	m.boite(Vector3(e2, 2.46, 45.75), Vector3(4.9, 0.12, 1.1), Color("1f3a6d"), 0.0, 1.0)
+	m.boite(Vector3(e2, 2.46, 46.32), Vector3(4.9, 0.20, 0.05), Color("ff7a1a"), 0.0, 1.0)
 	# Totem de la chaîne
 	m.boite(Vector3(8.0, RUE + 0.15, 46.6), Vector3(4.6, 0.3, 0.9), Color("e9dfc9"), 0.0, 1.0)
 	m.boite(Vector3(8.0, RUE + 1.0, 46.6), Vector3(4.2, 1.5, 0.36), Color("1f3a6d"), 0.0, 0.9)
@@ -158,13 +163,14 @@ func construire() -> void:
 		l.position = Vector3(8.0, RUE + q[3], 46.79)
 		add_child(l)
 	# Places de parking : deux camions, quatre véhicules de reportage, deux antennes
-	for x in [35.8, 40.2, 44.7, 48.5, 52.3, 56.1, 60.0]:
-		m.boite(Vector3(x, RUE + 0.012, 39.0), Vector3(0.12, 0.012, 8.4), Color("f6f3ea"), 0.0, 1.0)
+	var pk: Vector2 = Donnees.SALLES.parking.zone.position
+	for x in [0.35, 4.4, 8.7, 12.05, 15.35, 18.65, 21.85]:
+		m.boite(Vector3(pk.x + x, RUE + 0.012, pk.y + 8.6), Vector3(0.12, 0.012, 8.0), Color("f6f3ea"), 0.0, 1.0)
 	for i in 6:                            # le quai des camions, en hachures jaunes
-		m.boite(Vector3(37.0 + i * 1.3, RUE + 0.012, 34.0), Vector3(0.16, 0.012, 1.4), Color("ffc93c"), 0.6, 1.0)
-	for z in [36.0, 40.4]:
+		m.boite(Vector3(pk.x + 1.0 + i * 1.3, RUE + 0.012, pk.y + 3.3), Vector3(0.16, 0.012, 1.3), Color("ffc93c"), 0.6, 1.0)
+	for x in [12.0, 17.6]:
 		for q in [[0, -1.9, 3.8, 0.1], [0, 1.9, 3.8, 0.1], [-1.9, 0, 0.1, 3.8], [1.9, 0, 0.1, 3.8]]:
-			m.boite(Vector3(62.6 + q[0], RUE + 0.012, z + q[1]), Vector3(q[2], 0.012, q[3]), Color("ffd257"), 0.0, 1.0)
+			m.boite(Vector3(pk.x + x + q[0], RUE + 0.012, pk.y + 2.15 + q[1]), Vector3(q[2], 0.012, q[3]), Color("ffd257"), 0.0, 1.0)
 	m.poser(self, Objets.matiere())
 	_immeubles()
 	Objets.poser("fixe_afrique", self, _mat, Vector3(-30, RUE, -35), 0.0, true)
@@ -184,14 +190,14 @@ func construire() -> void:
 	_semer("fixe_platane", platanes, true, 0.35)
 	_semer("fixe_platane", [[-4.6, 38.0, 30], [-4.6, 27.0, 110, 1.05], [-4.6, 16.0, 200], [-4.6, 5.0, 290, 1.05], [8.0, -2.8, 0], [20.0, -2.8, 80, 1.05], [32.0, -2.8, 160], [44.0, -2.8, 240, 1.05]], true, 0.35)
 	_semer("fixe_arbre", [[-20, -10, 0, 1.3], [-20, -20, 60, 1.4], [-20, -48, 120, 1.3], [-40, -14, 200, 1.4], [-46, -24, 20, 1.3], [-40, -52, 80, 1.4], [-50, -10, 30, 1.3], [-50, -34, 150, 1.4], [-20, -58, 10, 1.4]], false)
-	_semer("fixe_fleurs", [[1.2, 45.7, 0], [3.0, 45.7, 180], [10.9, 45.7, 0], [18.4, 45.7, 180], [20.4, 45.7, 0], [24.4, 45.7, 180], [26.4, 45.7, 0], [30.4, 45.7, 180]], false)
+	_semer("fixe_fleurs", [[1.2, 45.7, 0], [3.0, 45.7, 180], [12.0, 45.7, 0], [14.6, 45.7, 180], [22.5, 45.7, 0], [25.0, 45.7, 180], [32.4, 45.7, 0], [35.4, 45.7, 180], [38.6, 45.7, 0]], false)
 	_semer("fixe_buisson", [[-0.9, 40.0, 90], [-0.9, 33.0, 90], [-0.9, 26.0, 90], [-0.9, 19.0, 90], [-0.9, 12.0, 90], [-0.9, 5.0, 90]], false)
-	var lampes := [[-1.0, 57.7], [13.0, 57.7], [27.0, 57.7], [41.0, 57.7], [55.0, 57.7], [-21.0, 57.7], [23.0, 48.4], [33.9, 48.4], [61.5, 48.4], [67.9, 8.0], [67.9, 26.0], [-5.4, 32.0], [-5.4, 10.0], [2.0, -3.4], [38.0, -3.4], [-34.4, -20.0], [-25.6, -20.0]]
+	var lampes := [[-1.0, 57.7], [13.0, 57.7], [27.0, 57.7], [41.0, 57.7], [55.0, 57.7], [-21.0, 57.7], [23.0, 48.4], [42.5, 48.4], [64.6, 48.4], [67.9, 8.0], [67.9, 26.0], [-5.4, 32.0], [-5.4, 10.0], [2.0, -3.4], [38.0, -3.4], [-34.4, -20.0], [-25.6, -20.0]]
 	_semer("fixe_reverbere", lampes, true, 0.25)
-	_semer("fixe_banc", [[22.4, 46.0, 0], [66.2, 16.0, 90], [66.2, 20.0, 90], [4.0, 60.8, 180], [34.0, 60.8, 180], [57.0, 60.8, 180]], true, 0.6)
-	_semer("fixe_poubelle", [[24.2, 46.0], [66.2, 18.0], [37.0, 60.8]], true, 0.3)
-	_semer("fixe_kiosque", [[28.6, 47.0, 0]], true)
-	obstacles.append(Rect2(27.2, 46.0, 2.8, 2.0))
+	_semer("fixe_banc", [[27.6, 46.0, 0], [66.2, 16.0, 90], [66.2, 20.0, 90], [4.0, 60.8, 180], [34.0, 60.8, 180], [57.0, 60.8, 180]], true, 0.6)
+	_semer("fixe_poubelle", [[29.4, 46.0], [66.2, 18.0], [37.0, 60.8]], true, 0.3)
+	_semer("fixe_kiosque", [[34.0, 47.0, 0]], true)
+	obstacles.append(Rect2(32.6, 46.0, 2.8, 2.0))
 	_semer("fixe_colonne", [[-3.6, 43.6, 0, 1.1], [45.5, 59.0, 40, 1.1], [67.2, 38.0, 90, 1.1]], true, 0.9)
 	_semer("fixe_terrasse", [[-13.3, 39.0, 90, 1.1], [-13.3, 15.0, 90, 1.1], [15.0, -11.6, 0, 1.1], [51.0, -11.6, 0, 1.1]], false)
 	_semer("fixe_bouquiniste", range(9).map(func(i): return [-14.5 + i * 10.0, 61.5, 0, 1.15]) + range(9).map(func(i): return [-11.9 + i * 10.0, 61.5, 0, 1.15]), false)
@@ -199,10 +205,10 @@ func construire() -> void:
 	var h := Maquette.new()
 	for p in lampes:
 		_halo(h, Vector3(p[0], RUE + 0.05, p[1]), 4.2)
-	_halo(h, Vector3(14.5, RUE + 0.12, 46.4), 4.5)
+	_halo(h, Vector3(Donnees.plan.entree, RUE + 0.12, 46.6), 5.0)
 	h.poser(self, _halos, false)
 	var o := Maquette.new()
-	for q in [[Vector2(0, 45), Vector2(33, 45), Vector2(0, 1)], [Vector2(33, 45), Vector2(33, 31), Vector2(1, 0)], [Vector2(33, 31), Vector2(65, 31), Vector2(0, 1)], [Vector2(65, 0), Vector2(65, 31), Vector2(1, 0)]]:
+	for q in [[Vector2(0, 45), Vector2(42, 45), Vector2(0, 1)], [Vector2(42, 45), Vector2(42, 29), Vector2(1, 0)], [Vector2(42, 29), Vector2(65, 29), Vector2(0, 1)], [Vector2(65, 0), Vector2(65, 29), Vector2(1, 0)]]:
 		var a := Vector3(q[0].x, RUE + 0.02, q[0].y)
 		var b := Vector3(q[1].x, RUE + 0.02, q[1].y)
 		var d := Vector3(q[2].x, 0, q[2].y) * 1.1

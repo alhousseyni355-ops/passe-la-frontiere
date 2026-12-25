@@ -19,6 +19,7 @@ def ton(c, k):
 class Objet:
     def __init__(s, nom):
         s.nom, s.v, s.f, s.col, s.piles = nom, [], [], [], [Matrix.Identity(4)]
+        s.ecrans, s.places, s.poste, s.solides, s.cases, s.bandes, s.tapis_r, s.rouleaux, s.lampes = [], [], [], [], [], [], [], [], []      # les repères pour le jeu (voir nouveaux.py)
 
     # -- repères emboîtés : with o.en(x, y, z, ry): ...
     def en(s, x=0, y=0, z=0, ry=0, rx=0, rz=0, k=1.0):
@@ -42,8 +43,9 @@ class Objet:
         for v in bm.verts:
             k = haut if v.co.y > 0 else 1
             v.co = Vector((v.co.x * lx * k, v.co.y * ly, v.co.z * lz * k))
-        bis = min(bis, lx * .3, ly * .3, lz * .3)
-        if bis > .0015: bmesh.ops.bevel(bm, geom=bm.edges[:], offset=bis, segments=seg, profile=.6, affect="EDGES")
+        bis = min(bis, lx * .3, ly * .3, lz * .3); d = sorted((lx, ly, lz))
+        if bis >= .004 and d[0] > .025 and d[1] > .20:
+            bmesh.ops.bevel(bm, geom=bm.edges[:], offset=bis, segments=seg, profile=.6, affect="EDGES")        # pas pour les petites pièces : on ne le verrait pas
         M = Matrix.Translation((x, y + ly / 2, z)) @ Matrix.Rotation(math.radians(ry), 4, "Y") @ Matrix.Rotation(math.radians(rx), 4, "X") @ Matrix.Rotation(math.radians(rz), 4, "Z")
         bmesh.ops.transform(bm, matrix=M, verts=bm.verts); s._ajoute(bm, col, brille); return s
 

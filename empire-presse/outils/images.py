@@ -68,9 +68,9 @@ def uni(a, grain=2.0):
 
 SOLS = {
     "parquet": lambda: lattes(["cfa67c", "c99e73", "d5ae86", "c4986d", "cda378"], 8, 4), "parquet_clair": lambda: lattes(["ead0a8", "e3c69b", "eed8b4", "dfc092"], 8, 4),
-    "technique": lambda: carreaux("aab6c6", "a3b0c1", 4, "8794a8"), "accueil": lambda: uni("78b08e"), "pause": lambda: uni("8f8f73"), "bureaux": lambda: uni("6b5f5b"), "regie": lambda: uni("55617a"), "montage": lambda: uni("56709f"),
-    "studio": lambda: uni("43808c"), "studio_e": lambda: uni("66747f"), "studio_q": lambda: uni("9d7a68"),
-    "beton": lambda: H("b7b4a9") + bruit((1, 1), 40) * 3 + bruit((1, 1), 3) * 4, "couloir": lambda: carreaux("d3c5a0", "cfc19b", 4, "c5b68e"),
+    "technique": lambda: carreaux("aab6c6", "a3b0c1", 4, "8794a8"), "accueil": lambda: carreaux("dde2e6", "d6dce1", 2, "c3cad1"), "pause": lambda: carreaux("cfc7b4", "c8c0ac", 3, "b9b09a"), "bureaux": lambda: uni("868c9b"), "regie": lambda: uni("3c4760"), "montage": lambda: uni("4c6290"),
+    "studio": lambda: uni("3e8492"), "studio_e": lambda: uni("5a6484"), "studio_q": lambda: uni("47808a"), "loges": lambda: lattes(["a9806a", "a17862", "b08972", "9b725c"], 8, 3),
+    "beton": lambda: H("bfc2c2") + bruit((1, 1), 40) * 2 + bruit((1, 1), 3) * 3, "couloir": lambda: carreaux("e0d6c0", "dcd1ba", 3, "cdc2a8"),
     "goudron": lambda: H("666a72") + bruit((1, 1), 90) * 6 + bruit((1, 1), 4) * 3, "trottoir": lambda: carreaux("d6cbb6", "cfc4ae", 4, "b5a98f"),
     "paves": lambda: paves("a9a79f", "8f8d86"), "gazon": lambda: H("7ea650") + bruit((1, 1), 60) * 7 + bruit((1, 1), 5) * 5 * np.array([1, .8, .5]),
 }

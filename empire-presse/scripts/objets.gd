@@ -35,7 +35,7 @@ void fragment() {
 	ROUGHNESS = 1.0;
 }"""
 # Taille réelle (en mètres) d'un carreau de chaque dessin de sol
-const TAILLE_SOL := {"parquet": 2.4, "parquet_clair": 2.4, "technique": 2.4, "accueil": 4.0, "pause": 4.0, "bureaux": 4.0, "regie": 4.0, "montage": 4.0, "studio": 4.0, "studio_e": 4.0, "studio_q": 4.0, "beton": 5.0, "couloir": 4.8,
+const TAILLE_SOL := {"parquet": 2.4, "loges": 2.4, "parquet_clair": 2.4, "technique": 2.4, "accueil": 4.0, "pause": 4.0, "bureaux": 4.0, "regie": 4.0, "montage": 4.0, "studio": 4.0, "studio_e": 4.0, "studio_q": 4.0, "beton": 5.0, "couloir": 4.8,
 	"goudron": 6.0, "trottoir": 3.2, "paves": 4.2, "gazon": 7.0}
 
 static var _o := []

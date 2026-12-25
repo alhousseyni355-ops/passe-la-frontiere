@@ -4,78 +4,13 @@ import math, os, random
 import bmesh
 from mathutils import Vector
 from atelier import hexa, ton
+from nouveaux import fond as fond_, estrade
 
 NOIR, ACIER, BLANC, NUIT, MARINE, ORANGE = "22252d", "c3c9d2", "f4f3ee", "1a2233", "1f3a6d", "ff7a1a"
 OR, BOIS, ACAJOU, ROUGE, CIEL, CHENE = "ffc42e", "b57f4e", "7a4427", "d7352f", "5fb8ff", "d3a870"
 TERRE, SABLE, BOGOLAN, IVOIRE = "8a4b2a", "e8c98f", "3a2418", "f1e3c4"
 POLICE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Lilita.ttf")
 MUR = .10                                         # les objets accrochés commencent là : l'épaisseur du mur
-
-
-# ---------------------------------------------------------------- Tapis
-def tapis(o, n):
-    l, p = [None, (1.9, 1.3), (2.3, 1.6), (2.7, 1.85), (3.1, 2.15)][n]
-    bord, fond, motif = [None, ("7f93b8", "a9bbdb", "c7d5ec"), ("9c3f2c", "c8644a", "f1d9b8"), (BOGOLAN, "6b4128", IVOIRE), ("8f1f2c", "b92f3b", OR)][n]
-    h = .004; e = lambda x, z, a, b, c, k: o.b(x, h + .0022 * k, z, a, .004, b, c, 0)
-    e(0, 0, l, p, bord, 0); e(0, 0, l - .14, p - .14, fond, 1)
-    if n == 1: e(0, 0, l - .5, p - .5, motif, 2); e(0, 0, l - .58, p - .58, fond, 3)
-    elif n == 2:
-        for i in range(5): e(-l / 2 + .28 + i * (l - .56) / 4, 0, .11, p - .30, motif if i % 2 else bord, 2)
-    elif n == 3:                                  # motifs du bogolan : losanges et chevrons
-        for i in range(5):
-            x = -l / 2 + .34 + i * (l - .68) / 4
-            o.b(x, h + .0044, 0, .30, .004, .30, motif, 0, ry=45); o.b(x, h + .0066, 0, .16, .004, .16, bord, 0, ry=45)
-            for z in (-1, 1): e(x, z * (p / 2 - .26), .34, .045, motif, 2); e(x, z * (p / 2 - .37), .20, .035, motif, 2)
-    else:
-        e(0, 0, l - .30, p - .30, motif, 2); e(0, 0, l - .36, p - .36, fond, 3); o.c(0, h + .0088, 0, .62, .004, MARINE, n=28); o.c(0, h + .011, 0, .52, .004, motif, n=28); o.c(0, h + .0132, 0, .44, .004, fond, n=8); o.c(0, h + .0154, 0, .20, .004, IVOIRE, n=8)
-        for a in (-1, 1):
-            for b in (-1, 1): o.b(a * (l / 2 - .52), h + .0088, b * (p / 2 - .42), .26, .004, .26, IVOIRE, 0, ry=45); o.b(a * (l / 2 - .52), h + .011, b * (p / 2 - .42), .15, .004, .15, MARINE, 0, ry=45)
-        for i in range(25):
-            for a in (-1, 1): o.b(a * (l / 2 + .04), h, -p / 2 + .06 + i * (p - .12) / 24, .09, .004, .022, IVOIRE, 0)
-
-
-# ---------------------------------------------------------------- Tableaux d'art
-def cadre_(o, y, l, h, bois, passe=IVOIRE, ep=.045, b=.05, x=0):
-    """Un cadre : renvoie la profondeur où peindre."""
-    o.b(x, y, MUR + ep / 2, l, h, ep, bois, .012).b(x, y + b, MUR + ep, l - 2 * b, h - 2 * b, .008, passe, 0)
-    return MUR + ep + .005
-
-
-def soleil(o, x, y, z, l, h):
-    """Un baobab devant le soleil couchant."""
-    for i, c in enumerate(("7a2f4f", "b8433f", "e0703a", "f3a24a", "f8c868")): o.b(x, y + h - (i + 1) * h / 5, z, l, h / 5, .004, c, 0)
-    o.c(x + l * .20, y + h * .42, z, h * .17, .006, "fff0b8", n=20, axe="z"); o.b(x, y, z + .003, l, h * .20, .004, "3a1f1c", 0)
-    u = x - l * .16; o.b(u, y + h * .16, z + .006, l * .10, h * .40, .004, "2a1512", 0, haut=.7)
-    for dx, dy, r in ((-.16, .60, .10), (-.05, .70, .12), (.08, .68, .11), (.17, .58, .09)): o.s_(u + dx * l, y + dy * h, z + .008, r * l, r * h * .62, .004, "2a1512", 10, 5)
-
-
-def masque(o, x, y, z, k):
-    """Un masque de bois peint."""
-    o.s_(x, y, z, .17 * k, .30 * k, .05 * k, TERRE, 12, 8); o.b(x, y - .10 * k, z + .035 * k, .035 * k, .22 * k, .03 * k, ton(TERRE, .15), .006)
-    for a in (-1, 1): o.s_(x + a * .07 * k, y + .06 * k, z + .042 * k, .036 * k, .016 * k, .014 * k, IVOIRE, 8, 5); o.b(x + a * .115 * k, y + .24 * k, z, .035 * k, .20 * k, .03 * k, ton(TERRE, -.2), .006, rz=-a * 14)
-    o.b(x, y - .185 * k, z + .036 * k, .085 * k, .03 * k, .02 * k, ROUGE, .004); [o.b(x + (i - 1) * .055 * k, y + .13 * k, z + .040 * k, .02 * k, .05 * k, .012, OR, 0) for i in range(3)]
-
-
-def art(o, n):
-    if n == 1:
-        z = cadre_(o, .92, .72, .54, NOIR); o.b(-.13, 1.04, z, .20, .30, .004, "2f6fd6", 0).b(.10, 1.02, z, .24, .16, .004, ORANGE, 0).c(.12, 1.28, z, .075, .004, OR, n=16, axe="z").b(-.02, 1.20, z + .004, .30, .035, .004, NUIT, 0, rz=22)
-    elif n == 2:
-        z = cadre_(o, .88, 1.02, .66, ACAJOU, "f6ead2"); [o.b(-.33 + i * .11, .99, z, .075, .44, .004, ["c8644a", "1f7a6d", OR, BOGOLAN, "c8644a", "1f7a6d", OR][i], 0) for i in range(7)]
-        masque(o, 0, 1.22, z + .02, .82)
-    elif n == 3:
-        for i, x in enumerate((-.52, 0, .52)):
-            z = cadre_(o, .86 - (.03 if i == 1 else 0), .47, .74 + (.06 if i == 1 else 0), "c99a3a", ep=.05, b=.035, x=x)
-        for i, x in enumerate((-.52, 0, .52)):    # trois panneaux, un seul paysage
-            for k, c in enumerate(("2b4f8f", "5f7fb8", "e0986a", "f3c06a")): o.b(x, .90 + (3 - k) * .165, z, .39, .165, .004, c, 0)
-            o.b(x, .90, z + .003, .39, .12, .004, "3a5a34", 0)
-        o.c(.0, 1.18, z + .004, .12, .004, "fff0b8", n=20, axe="z")
-        for x, k in ((-.60, 1.0), (.50, .75)): o.tige([(x, .96, z + .008), (x + .05 * k, 1.12, z + .008), (x + .06 * k, 1.12 + .22 * k, z + .008)], .012, "2a1512", 4); [o.s_(x + .06 * k + math.cos(a) * .07, 1.13 + .22 * k + math.sin(a) * .03, z + .010, .055, .016, .003, "24402a", 8, 4) for a in (0, 1.0, 2.1, 3.14)]
-    else:
-        z = cadre_(o, .80, 1.72, .86, "d9a92f", ep=.075, b=.07); o.b(0, .835, MUR + .04, 1.64, .79, .075, "b98a1f", .006); z = MUR + .085
-        soleil(o, 0, .875, z, 1.56, .71)
-        for x, k in ((.42, 1.0), (.60, .72)):     # deux girafes
-            o.b(x, .98, z + .010, .11 * k, .09 * k, .005, "2a1512", 0).b(x + .06 * k, 1.05, z + .010, .022 * k, .22 * k, .005, "2a1512", 0, rz=-14).b(x + .10 * k, 1.05 + .20 * k, z + .010, .06 * k, .03 * k, .005, "2a1512", 0); [o.b(x + q * .045 * k, .915, z + .010, .012, .08, .005, "2a1512", 0) for q in (-1, -.4, .4, 1)]
-        for a in (-.42, .42): o.tige([(a, 1.62, MUR), (a, 1.74, MUR + .10), (a, 1.72, MUR + .20)], .012, "c99a3a", 5).b(a, 1.68, MUR + .20, .26, .045, .06, "c99a3a", .012).b(a, 1.672, MUR + .20, .22, .010, .045, "fff3cf", 0, brille=True)
 
 
 # ---------------------------------------------------------------- Télévisions (l'image est posée par le jeu, voir ECRAN_TELE dans monde.gd)
@@ -89,30 +24,9 @@ def tele(o, n):
     if n > 1: o.b(l / 2 - .06, y + .010, MUR + .112, .03, .012, .006, "43d17e", 0, brille=True)
 
 
-# ---------------------------------------------------------------- Petites tables
-def bouquet(o, x, y, z, k=1.0, vase=BLANC, g=0):
-    al = random.Random(g); o.c(x, y, z, .040 * k, .13 * k, vase, .058 * k, 12, bis=.006)
-    for i in range(7):
-        a = i * 2.4; r = (.03 + .055 * al.random()) * k; h = (.24 + .10 * al.random()) * k; X, Z = x + math.cos(a) * r, z + math.sin(a) * r
-        o.tige([(x, y + .12 * k, z), (X, y + h, Z)], .004, "4c9a55", 4).s_(X, y + h, Z, .030 * k, .024 * k, .030 * k, al.choice([ORANGE, "e0457b", OR, "f4f3ee", "c93a86"]), 7, 5)
-
-
+# ---------------------------------------------------------------- Le journal, posé partout
 def journal(o, x, y, z, ry=0, une=ROUGE):
     with o.en(x, y, z, ry): o.b(0, 0, 0, .22, .012, .30, BLANC, .002).b(0, .012, -.10, .18, .003, .05, une, 0).b(-.045, .012, .02, .09, .003, .12, "8fb4d8", 0).b(.055, .012, .02, .07, .003, .12, "c3c7cf", 0)
-
-
-def gueridon(o, n):
-    if n == 1:
-        o.b(0, .36, 0, .74, .045, .50, BOIS, .012); [o.b(a * .31, 0, b * .19, .05, .36, .05, ton(BOIS, -.2), .008) for a in (-1, 1) for b in (-1, 1)]; o.b(0, .14, 0, .64, .025, .40, ton(BOIS, -.1), .006); journal(o, -.14, .405, .02, 12); o.c(.20, .405, .02, .04, .085, ORANGE, .046, 10)
-    elif n == 2:
-        for a in (30, 150, 270): A = math.radians(a); o.tige([(math.cos(A) * .30, 0, math.sin(A) * .30), (math.cos(A) * .16, .40, math.sin(A) * .16)], .022, ton(CHENE, -.15), 6)
-        o.c(0, .40, 0, .44, .045, CHENE, n=26, bis=.012); bouquet(o, .06, .445, -.06, .95, "2f7f79", 1); journal(o, -.16, .445, .12, 24)
-    elif n == 3:
-        [o.b(a * .44, 0, b * .24, .045, .40, .045, "c99a3a", .008) for a in (-1, 1) for b in (-1, 1)]; o.b(0, .40, 0, 1.02, .035, .60, "bfe0ee", .012).b(0, .12, 0, .94, .025, .52, "e6f1f5", .008)
-        bouquet(o, .26, .435, -.04, 1.15, MARINE, 2); journal(o, -.22, .435, .04, -10); journal(o, -.24, .447, .02, 8, MARINE); o.c(.02, .435, .14, .10, .02, BLANC, n=16).s_(.02, .47, .14, .05, .045, .05, "f2a33a", 8, 5)
-    else:
-        o.c(0, 0, 0, .34, .05, "c99a3a", n=28, bis=.012).c(0, .05, 0, .07, .36, "c99a3a", .10, 14).c(0, .40, 0, .62, .055, "f7f4ee", n=34, bis=.015).c(0, .392, 0, .625, .012, "c99a3a", n=34)
-        bouquet(o, -.10, .455, -.12, 1.55, "d9a92f", 4); journal(o, .26, .455, .16, -24, ORANGE); o.c(.30, .455, -.18, .06, .03, "c99a3a", n=12).c(.30, .485, -.18, .012, .20, "c99a3a", n=6).c(.30, .64, -.18, .115, .15, "ffe9b8", .075, 16, brille=True); o.c(-.30, .455, .20, .10, .015, BLANC, n=16); [o.s_(-.30 + a, .49, .20 + b, .028, .022, .028, c, 7, 5) for a, b, c in ((-.03, 0, "d99a4e"), (.03, .02, "8a4b2a"), (0, -.035, "e0457b"))]
 
 
 # ---------------------------------------------------------------- Le studio des quiz
@@ -142,7 +56,7 @@ def pupitre(o, x, y, z, ry, n, col, i):
 
 def quiz(o, n):
     y = 0 if n == 1 else .10; fond, fonce, rose, jaune = QUIZ
-    if n > 1: o.b(0, 0, -.25, 6.5, .10, 4.4, ["", "", "2b6f73", "164f57", "0f3d47"][n], .03)
+    estrade(o, n, -.25, 6.5, 4.4, ["", "", "3f8d90", "1f7a80", "17626c"][n], jaune)
     if n > 2: o.arc(0, .10, .30, 2.05, 2.14, .012, 0, 360, jaune, 44, brille=True).arc(0, .10, .30, 1.62, 1.66, .012, 0, 360, rose, 40, brille=True)
     # l'animateur, à gauche
     with o.en(-1.95, y, .15, 28):
@@ -151,21 +65,11 @@ def quiz(o, n):
         journal(o, -.12, 1.01 if n == 1 else .97, .06 if n == 1 else .10, 6, rose)
         if n > 2: interrogation(o, 0, .30, .235, .55, jaune)
     for i, (x, z, a) in enumerate(((.10, .35, -6), (1.30, .15, -14), (2.45, -.20, -24))): pupitre(o, x, y, z, a, n, [rose, jaune, "5fb8ff"][i], i)
-    # décor du fond
-    z = -2.35
-    if n == 1:
-        for a in (-1.6, 0, 1.6): o.b(a, 0, z, 1.56, 2.3, .07, fond if a else ton(fond, -.12), .012)
-        o.b(0, .86, z + .05, 2.9, 1.36, .05, NUIT, .012).b(0, .93, z + .08, 2.74, 1.22, .012, "0f8f94", 0, brille=True)
-        for a in (-2.0, 2.0): interrogation(o, a, .95, z + .08, 1.15, jaune if a < 0 else rose)
-    else:
-        o.b(0, y, z, 6.2, 2.55, .12, fonce, .02); [o.b(-2.9 + i * .58, y + .02, z + .065, .05, 2.5, .02, ton(fonce, .16), 0) for i in range(11)]
-        L, H, Y = [None, None, (3.6, 1.55, .72), (3.9, 1.85, .50), (4.1, 1.95, .44)][n]
-        o.b(0, y + Y - .06, z + .07, L + .12, H + .12, .03, NUIT, .012).b(0, y + Y, z + .09, L, H, .012, "0f8f94", 0, brille=True)
-        for a in (-1, 1): interrogation(o, a * 2.58, y + .72, z + .10, 1.5 if n < 4 else 1.7, jaune if a < 0 else rose)
-        if n > 2: [o.c(-3.0 + i * .5, y + 2.46, z + .07, .045, .03, "fff3cf", n=10, axe="z", brille=True) for i in range(13)]
-        if n == 4:
-            for a in (-1, 1):
-                with o.en(a * 3.36, y, z + .52, -a * 52): o.b(0, 0, 0, 1.3, 2.55, .10, fonce, .02).b(0, .20, .055, 1.12, 2.2, .02, rose if a < 0 else jaune, .004, brille=True); interrogation(o, 0, .60, .08, 1.7, NUIT)
+    fond_(o, n, y, -2.35, ["", "12837f", "12837f", "0f7276", "0c5f66"][n], jaune if n > 2 else rose, "quiz", "e0a24a"); z = -2.35
+    for a in (-1, 1):
+        if n > 1: interrogation(o, a * 2.52, y + .50, z + .17, 1.25, jaune if a < 0 else rose)
+        else: interrogation(o, a * 1.98, .60, z + .08, 1.10, jaune if a < 0 else rose)
+    if n > 3: [o.c(-2.7 + i * .45, y + 1.86, z + .10, .045, .03, "fff3cf", n=10, axe="z", brille=True) for i in range(13)]
 
 
 def roue(o, n):
@@ -294,6 +198,6 @@ def tour_afrique(o):
     for i in range(3): o.b(0, i * .12, z + 2.0 - i * .4, 24 - i * .8, .12, 2.4, "b88b63", .02)
 
 
-SALLES = {"tapis": tapis, "art": art, "tele": tele, "gueridon": gueridon, "quiz": quiz, "roue": roue, "camion": camion}
+SALLES = {"tele": tele, "quiz": quiz, "roue": roue, "camion": camion}
 DECOR = {"repas": repas, "paquet": paquet, "afrique": tour_afrique}
 DECOR.update({"pile%d" % k: pile(k) for k in range(6)})
