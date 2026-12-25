@@ -14,6 +14,7 @@ uniform float graine = 0.0;
 uniform vec3 serie = vec3(0.0, 12.0, 5.0);
 uniform float duree = 5.0;
 uniform float force = 1.0;
+uniform vec4 geant = vec4(0.0);        // la grande image au milieu du mur : [colonne, rangée, largeur, hauteur]
 vec3 photo(float n, vec2 u) {
 	n = serie.x + mod(n * serie.z + graine, serie.y);
 	vec2 c = vec2(mod(n, 4.0), floor(n / 4.0));
@@ -23,7 +24,12 @@ void fragment() {
 	vec2 q = UV * cases;
 	vec2 i = floor(q);
 	vec2 u = fract(q);
+	vec2 dedans = step(geant.xy, q) * step(q, geant.xy + geant.zw);
+	float grand = geant.z > 0.0 ? dedans.x * dedans.y : 0.0;
+	if (grand > 0.5) { u = (q - geant.xy) / geant.zw; i = vec2(0.0); }
 	float r = rapport * cases.y / cases.x / 1.7778;
+	if (grand > 0.5) { r *= geant.z / geant.w; }
+	vec2 u0 = u;
 	if (r < 1.0) { u.x = (u.x - 0.5) * r + 0.5; } else { u.y = (u.y - 0.5) / r + 0.5 + 0.5 * (1.0 - 1.0 / r); }
 	float t = TIME / duree + (i.x + i.y * 2.0) * 0.37;
 	float n = floor(t) + i.x * 3.0 + i.y * 7.0;
@@ -33,7 +39,8 @@ void fragment() {
 	if (bandeau && u.y < 0.846) { v = vec2((u.x - 0.5) * (1.0 - 0.09 * f) + 0.5, (u.y - 0.423) * (1.0 - 0.09 * f) + 0.423); }
 	vec3 c = photo(n, v);
 	if (serie.y > 1.5) { c = mix(photo(n - 1.0, v), c, step(u.x, smoothstep(0.0, 0.10, f) * 1.02)); }
-	vec2 b = step(vec2(0.012), fract(q)) * step(fract(q), vec2(0.988));
+	vec2 e = grand > 0.5 ? vec2(0.012) / geant.zw : vec2(0.012);
+	vec2 b = step(e, u0) * step(u0, vec2(1.0) - e);
 	float bord = cases.x > 1.5 ? b.x * b.y : 1.0;
 	ALBEDO = c * bord * force;
 }"""
@@ -192,6 +199,8 @@ func poser(id: String, o: MeshInstance3D) -> void:
 		mat.set_shader_parameter("rapport", q[1] / q[2])
 		if q[0] != "meteo":
 			mat.set_shader_parameter("cases", Vector2(q[7], q[8]))
+			if q[0] == "regie" and q[8] > 1:        # au milieu du mur, l'image qui part à l'antenne
+				mat.set_shader_parameter("geant", {4: Vector4(1, 0, 2, 2), 6: Vector4(2, 0, 2, 3)}.get(int(q[7]), Vector4(2, 0, 4, 4)))
 			mat.set_shader_parameter("graine", float(absi(id.hash()) % 7) if q[0] == "tele" else 0.0)
 			mat.set_shader_parameter("duree", 6.0 if q[0] == "quiz" else (3.6 if q[0] == "regie" else 5.0))
 		e.material_override = mat
@@ -321,11 +330,13 @@ func refaire_bandes() -> void:
 					l.append([_machines[id].transform * Transform3D(Basis(), Vector3(t[0], t[2] + 0.006, t[3])), Color(float(k) / n, long, 0, 0)])
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
 		mm.use_custom_data = true
 		mm.mesh = Objets.maille("fixe_journal")
 		mm.instance_count = l.size()
 		for k in l.size():
 			mm.set_instance_transform(k, l[k][0])
+			mm.set_instance_color(k, Color.WHITE)
 			mm.set_instance_custom_data(k, l[k][1])
 		mm.visible_instance_count = l.size()
 		_bandes[i].multimesh = mm

@@ -227,13 +227,13 @@ func _studio(cle: String, delta: float) -> void:
 				return
 		_partants[cle] = 0
 		return
+	_cadence[cle] = 0.34
 	var p := Partie.a_venir(cle, Partie.d.minute)
 	if p.is_empty() or Partie.en_direct() == cle or Partie.d.greve > 0:
 		return
 	var avant: int = p.debut - Partie.d.minute
 	if avant > ARRIVEE or avant < -30:
 		return
-	_cadence[cle] = 0.34
 	var invites := _tables(cle).size()
 	if avant <= PORTES:                        # les portes sont ouvertes : un par un, ils quittent l'accueil
 		for v in gens:

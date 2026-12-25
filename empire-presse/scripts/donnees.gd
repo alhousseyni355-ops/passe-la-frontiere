@@ -28,7 +28,7 @@ const CAPACITE_ARMOIRE := [0, 12, 18, 24, 32]      # cassettes dans une armoire 
 
 # --- Argent (francs CFA) ---
 const MONNAIE := "F"
-const ESSAI := true                    # partie d'essai : beaucoup d'argent et tous les niveaux ouverts, pour tout voir vite
+static var ESSAI := true                   # partie d'essai : beaucoup d'argent et tous les niveaux ouverts, pour tout voir vite
 const ARGENT_DEPART := 1200000
 const ARGENT_ESSAI := 900000000
 const TARIF_PUB := 7.0                  # publicité : recette par minute = tarif x audience^0,62 (versée à chaque heure)
@@ -44,7 +44,7 @@ const RANGS := [
 	{"nom": "Chaîne reconnue", "rep": 50}, {"nom": "Groupe média", "rep": 75}]
 const NOUVELLES_MISSIONS := [0, 19, 20, 21]     # ajoutées dans la version 4 : les parties d'avant gardent leur avancement
 const NIVEAUX := ["À construire", "Basique", "Amélioré", "Professionnel", "Premium"]
-static var RANG_NIVEAU: Array = [0, 0, 0, 0, 0] if ESSAI else [0, 0, 0, 1, 2]   # rang nécessaire pour acheter le niveau 1, 2, 3, 4
+const RANG_NIVEAU := [0, 0, 0, 1, 2]   # rang nécessaire pour acheter le niveau 1, 2, 3, 4
 const PRIX_NIVEAU := [0.0, 1.0, 1.9, 4.6, 10.0]
 
 # --- Les métiers. "salaire" par jour, pour un débutant (1 étoile) ---
@@ -142,7 +142,7 @@ const MEUBLES := {
 # L'endroit de chaque salle dans l'immeuble est donné plus bas, dans PLANS.
 const PIECES := {
 	"accueil": {"nom": "Accueil", "icone": "accueil", "sol": "accueil", "texte": "Tout le monde passe par ici : le public, les invités et l'équipe.",
-		"places": [["comptoir", 4.9, 6.1, 180], ["comptoir", 7.5, 6.1, 180], ["comptoir", 10.1, 6.1, 180], ["sieges", 0.8, 7.4, 90], ["sieges", 4.8, 8.35, 0], ["sieges", 10.2, 8.35, 0], ["sieges", 0.8, 12.6, 90], ["sieges", 3.9, 13.9, 180], ["sieges", 11.1, 13.9, 180], ["sieges", 14.2, 9.4, -90], ["sieges", 14.2, 12.9, -90],
+		"places": [["comptoir", 4.9, 6.1, 180], ["comptoir", 7.5, 6.1, 180], ["comptoir", 10.1, 6.1, 180], ["sieges", 0.8, 7.65, 90], ["sieges", 4.8, 8.35, 0], ["sieges", 10.2, 8.35, 0], ["sieges", 0.8, 12.6, 90], ["sieges", 3.9, 13.9, 180], ["sieges", 11.1, 13.9, 180], ["sieges", 14.2, 9.4, -90], ["sieges", 14.2, 12.9, -90],
 			["distrib", 0.62, 2.0, 90], ["distrib", 0.62, 4.4, 90], ["tapis", 7.5, 11.0, 0], ["tele_a", 0.0, 12.6, 90], ["deco", 0, 0, 0]]},
 	"redaction": {"nom": "Rédaction", "icone": "redaction", "sol": "parquet", "texte": "Les reporters y écrivent leurs reportages.",
 		"places": [["bureau_r", 2.4, 4.35, 0], ["bureau_r", 2.4, 3.45, 180], ["bureau_r", 5.3, 4.35, 0], ["bureau_r", 5.3, 3.45, 180], ["bureau_r", 8.2, 4.35, 0], ["bureau_r", 8.2, 3.45, 180], ["bureau_r", 11.1, 4.35, 0], ["bureau_r", 11.1, 3.45, 180],
@@ -180,11 +180,22 @@ const PIECES := {
 # Une porte de 3 m ou plus est une ouverture sans mur : l'accueil est ouvert sur le grand hall.
 # "coin" : l'immeuble s'arrête là, à droite et en bas (le parking prend la place).
 const PLANS := [
-	{"nom": "Bamako", "l": 65, "p": 45, "coin": [42, 29], "entree": 18.5, "pile": Vector3(40.7, 0, 37.6), "quai": 34.6,
+	{"nom": "Bamako", "couleur": "1f4bc4", "texte": "Ta première chaîne.", "monument": "afrique", "l": 65, "p": 45, "coin": [42, 29], "entree": 18.5, "pile": Vector3(40.7, 0, 37.6), "quai": 34.6,
 		"couloirs": [Rect2(0, 9, 65, 3), Rect2(20, 12, 3, 14), Rect2(47, 12, 3, 14), Rect2(0, 26, 65, 3)],
 		"portes": [[18.5, 45.0, "z", 2.9, "vitree"], [42.0, 34.6, "x", 2.6, "quai"]],
 		"salles": {"redaction": [Rect2(0, 0, 17, 9), [14.8, 9.0, "z", 1.6]], "montage": [Rect2(17, 0, 13, 9), [28.0, 9.0, "z", 1.4]], "archives": [Rect2(30, 0, 10, 9), [38.4, 9.0, "z", 1.4]], "technique": [Rect2(40, 0, 13, 9), [51.6, 9.0, "z", 1.4]], "reunion": [Rect2(53, 0, 12, 9), [60.0, 9.0, "z", 1.4]],
 			"studio": [Rect2(0, 12, 20, 14), [18.4, 26.0, "z", 1.6]], "regie": [Rect2(23, 12, 9, 9), [23.0, 19.8, "x", 1.4]], "stockage": [Rect2(23, 21, 9, 5), [30.4, 26.0, "z", 1.5]], "emissions": [Rect2(32, 12, 15, 14), [33.6, 26.0, "z", 1.6]], "quiz": [Rect2(50, 12, 15, 14), [51.6, 26.0, "z", 1.6]],
+			"loges": [Rect2(0, 29, 11, 7), [9.9, 29.0, "z", 1.4]], "pause": [Rect2(0, 36, 11, 9), [11.0, 38.9, "x", 1.6]], "accueil": [Rect2(11, 29, 15, 16), [18.5, 29.0, "z", 15.0]], "imprimerie": [Rect2(26, 29, 16, 16), [29.2, 29.0, "z", 1.9]], "parking": [Rect2(43, 31, 22, 14), []]}},
+	# La deuxième chaîne : les mêmes métiers, un autre immeuble (salles à d'autres places, autres sols et autres murs), une ville de tours de verre
+	{"nom": "Abidjan", "couleur": "0f8f94", "texte": "Un autre immeuble, une ville de tours de verre au bord de la lagune.", "monument": "tour", "style": "moderne", "teinte": Color(0.94, 1.0, 1.04), "l": 65, "p": 45, "coin": [42, 29], "entree": 18.5, "pile": Vector3(40.7, 0, 37.6), "quai": 34.6,
+		"couloirs": [Rect2(0, 9, 65, 3), Rect2(15, 12, 3, 14), Rect2(42, 12, 3, 14), Rect2(0, 26, 65, 3)],
+		"portes": [[18.5, 45.0, "z", 2.9, "vitree"], [42.0, 34.6, "x", 2.6, "quai"]],
+		"sols": {"accueil": "pause", "redaction": "bureaux", "studio": "studio_q", "emissions": "studio", "quiz": "studio_e", "pause": "parquet", "reunion": "parquet_clair", "archives": "bureaux", "loges": "parquet_clair", "montage": "regie", "regie": "montage"},
+		"murs": {"accueil": ["d8e4e4", "d3e8e6", "c6e2e0", "b5dad8", "eaf3f2"], "redaction": ["e6e4de", "f1ecdf", "ece3cf", "e6d9bd", "f2ede1"], "studio": ["86979c", "7fa3aa", "6b9aa3", "578d98", "437c89"], "emissions": ["8f8f9f", "8c92b6", "7a83b0", "6873a8", "56629c"], "quiz": ["9a909c", "ab8bab", "a97ba6", "a06a9d", "8f588d"],
+			"loges": ["cdd0cc", "c5d8cb", "b5d0bf", "a1c4ae", "8fb59d"], "reunion": ["d6d8dc", "cfd9e4", "bfcddd", "abbfd4", "dfe6ee"], "pause": ["e2e2dc", "e3efe6", "d3e8da", "c0dfca", "eef5ef"], "archives": ["dadcdd", "dfe6ea", "d2dde4", "c2d2dc", "e6edf1"], "couloir": ["e6eef0"], "": ["dfe6ea"]},
+		"bande": {"couloir": "7fb4b6", "": "5f8f9c"}, "lisere": Color("0f8f94"),
+		"salles": {"reunion": [Rect2(0, 0, 12, 9), [7.0, 9.0, "z", 1.4]], "archives": [Rect2(12, 0, 10, 9), [20.4, 9.0, "z", 1.4]], "technique": [Rect2(22, 0, 13, 9), [33.6, 9.0, "z", 1.4]], "montage": [Rect2(35, 0, 13, 9), [46.0, 9.0, "z", 1.4]], "redaction": [Rect2(48, 0, 17, 9), [62.8, 9.0, "z", 1.6]],
+			"quiz": [Rect2(0, 12, 15, 14), [1.6, 26.0, "z", 1.6]], "emissions": [Rect2(18, 12, 15, 14), [19.6, 26.0, "z", 1.6]], "regie": [Rect2(33, 12, 9, 9), [42.0, 19.8, "x", 1.4]], "stockage": [Rect2(33, 21, 9, 5), [40.4, 26.0, "z", 1.5]], "studio": [Rect2(45, 12, 20, 14), [63.4, 26.0, "z", 1.6]],
 			"loges": [Rect2(0, 29, 11, 7), [9.9, 29.0, "z", 1.4]], "pause": [Rect2(0, 36, 11, 9), [11.0, 38.9, "x", 1.6]], "accueil": [Rect2(11, 29, 15, 16), [18.5, 29.0, "z", 15.0]], "imprimerie": [Rect2(26, 29, 16, 16), [29.2, 29.0, "z", 1.9]], "parking": [Rect2(43, 31, 22, 14), []]}},
 ]
 static var numero_plan := 0
@@ -199,6 +210,7 @@ static func _salles(i: int) -> Dictionary:
 			r[cle] = PIECES[cle].duplicate()
 			r[cle].zone = PLANS[i].salles[cle][0]
 			r[cle].porte = PLANS[i].salles[cle][1]
+			r[cle].sol = PLANS[i].get("sols", {}).get(cle, r[cle].sol)
 	return r
 
 
@@ -231,7 +243,7 @@ const EMISSIONS := {
 	"quizculture": {"nom": "Quiz culture", "icone": "quiz", "cout": 15000, "note": 0.37, "gout": [0.7, 1.1, 1.3, 1.2, 1.0], "couleur": "0f8f94", "texte": "On apprend en jouant, en famille.", "besoin": "camera_q:1", "salle": "quiz"},
 	"quizjeu": {"nom": "Quiz en fête", "icone": "bien", "cout": 32000, "note": 0.45, "gout": [0.5, 1.1, 1.1, 1.4, 1.5], "couleur": "f0547f", "texte": "Musique, défis et cadeaux.", "besoin": "roue:1", "salle": "quiz"},
 	"grand": {"nom": "Grand reportage", "icone": "studio", "cout": 34000, "note": 0.46, "gout": [0.7, 1.0, 0.9, 1.0, 1.5], "couleur": "c0272d", "texte": "Une enquête longue et soignée.", "besoin": "montage:1"},
-	"variete": {"nom": "Divertissement", "icone": "bien", "cout": 48000, "note": 0.50, "gout": [0.5, 1.2, 1.2, 1.2, 1.6], "couleur": "e9a800", "texte": "Jeux, humour et public en folie.", "besoin": "gradin:1"},
+	"variete": {"nom": "Divertissement", "icone": "bien", "cout": 48000, "note": 0.50, "gout": [0.5, 1.2, 1.2, 1.2, 1.6], "couleur": "e9a800", "texte": "Jeux, humour et public en folie.", "besoin": "gradin:2"},
 }
 
 # --- Les sujets : lieu et histoire, pour des titres variés ---

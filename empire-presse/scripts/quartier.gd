@@ -26,11 +26,12 @@ render_mode unshaded, shadows_disabled;
 uniform vec3 vers_soleil = vec3(0.0, 1.0, 0.0);
 uniform vec3 soleil = vec3(1.0);
 uniform vec3 ciel = vec3(0.5);
+uniform vec3 teinte = vec3(1.0);        // chaque ville a sa couleur
 varying vec3 n;
 void vertex() { n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz); }
 void fragment() {
 	vec3 c = (OUTPUT_IS_SRGB ? COLOR.rgb : pow(COLOR.rgb, vec3(2.2)));
-	vec3 l = ciel + soleil * max(dot(normalize(n), vers_soleil), 0.0);
+	vec3 l = teinte * (ciel + soleil * max(dot(normalize(n), vers_soleil), 0.0));
 	ALBEDO = mix(c, OUTPUT_IS_SRGB ? c * pow(l, vec3(0.4545)) : c * l, COLOR.a);
 }"""
 const CODE_EAU := """shader_type spatial;
@@ -121,6 +122,8 @@ func ombres() -> Array:
 
 func construire() -> void:
 	_mat = Maquette.matiere(CODE_VILLE)
+	var teinte: Color = Donnees.plan.get("teinte", Color.WHITE)
+	_mat.set_shader_parameter("teinte", Vector3(teinte.r, teinte.g, teinte.b))
 	_halos = Maquette.matiere(CODE_HALO)
 	_fenetres = Maquette.matiere(CODE_FENETRE)
 	_eau = Maquette.matiere(CODE_EAU)
@@ -185,7 +188,8 @@ func construire() -> void:
 			m.boite(Vector3(pk.x + x + q[0], RUE + 0.012, pk.y + 2.15 + q[1]), Vector3(q[2], 0.012, q[3]), Color("ffd257"), 0.0, 1.0)
 	m.poser(self, Objets.matiere())
 	_immeubles()
-	var tour := Objets.poser("fixe_afrique", self, _mat, Vector3(-30, RUE, -35), 0.0, true)
+	var monument: String = Donnees.plan.monument
+	var tour := Objets.poser("fixe_" + monument, self, _mat, Vector3(-30, RUE, -35), 0.0, true)
 	_portent.append([tour.mesh, tour.transform])
 	Objets.poser("fixe_pont", self, _mat, Vector3(74, RUE, 75.1), 0.0, false)
 	for i in METROS.size():
@@ -244,16 +248,23 @@ func _immeubles() -> void:
 	for i in 15:                    # l'autre rive
 		if i != 11:
 			l.append([0 if i in [10, 14] else 2 + i % 3, -57.0 + i * 12.0 - (1.0 if i < 11 else -1.0), 97.5, 0, true])
+	var neuf: String = Donnees.plan.get("style", "")      # "moderne" : verre et béton clair ; les tours derrière la chaîne, jamais devant
+	if neuf != "":
+		for q in l:
+			q[0] = [3, 4, 2][posmod(int(q[1] / 12.0) + int(q[2] / 12.0), 3)] if q[2] < 0.0 or q[1] < -15.0 and q[2] < 38.0 else posmod(int(q[1] / 12.0), 3)
+	var bati := "fixe_" + (neuf if neuf != "" else "immeuble")
+	var verre := "fixe_vitres" + ("_" + neuf if neuf != "" else "")
+	var fond := "_" + neuf if neuf != "" else ""
 	var ombres := Maquette.new()      # des boîtes simples, invisibles, font les ombres des façades : c'est bien plus léger
 	for q in l:
 		var p := Vector3(q[1], RUE, q[2])
-		Objets.poser("fixe_immeuble%d" % q[0], self, _mat, p, q[3], false)
+		Objets.poser(bati + str(q[0]), self, _mat, p, q[3], false)
 		if q[4]:
-			var h: float = Objets.boite("fixe_immeuble%d" % q[0]).end.y
+			var h: float = Objets.boite(bati + str(q[0])).end.y
 			var c := Vector3(11, 0, 12) if q[3] != 0 else Vector3(12, 0, 11)
 			ombres.boite(p + Vector3(0, (h - 4.0) / 2.0, 0), Vector3(c.x, h - 4.0, c.z), Color.WHITE)
 			ombres.boite(p + Vector3(0, h - 2.8, 0), Vector3(c.x - 2.4, 2.4, c.z - 2.4), Color.WHITE)
-		Objets.poser("fixe_vitres%d" % q[0], self, _fenetres, p, q[3], false)
+		Objets.poser(verre + str(q[0]), self, _fenetres, p, q[3], false)
 		var t := Vector2(12, 11) if q[3] == 0 else Vector2(11, 12)
 		obstacles.append(Rect2(Vector2(q[1], q[2]) - t / 2.0, t))
 	for i in 9:                     # les étals des bouquinistes
@@ -273,8 +284,8 @@ func _immeubles() -> void:
 			x += 12.0
 			n += 1
 	for i in 3:
-		_semer("fixe_loin%d" % i, points[i], false)
-		_semer("fixe_vitres_loin%d" % i, points[i], false, 0.0, _fenetres)
+		_semer(("fixe%s_loin%d" % [fond, i]), points[i], false)
+		_semer(("fixe_vitres%s_loin%d" % [fond, i]), points[i], false, 0.0, _fenetres)
 
 
 func _halo(m: Maquette, p: Vector3, r: float) -> void:

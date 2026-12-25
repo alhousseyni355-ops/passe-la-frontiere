@@ -57,7 +57,7 @@ static func decoration(cle: String) -> int:
 
 
 static func couleur(lieu: String) -> Color:
-	var l: Array = MURS[lieu]
+	var l: Array = Donnees.plan.get("murs", {}).get(lieu, MURS[lieu])
 	return Color(l[mini(decoration(lieu), l.size() - 1)])
 
 
@@ -202,9 +202,10 @@ func _pan(m: Maquette, sens: String, a: float, g: float, d: float, y0: float, co
 		if y0 > 0.0:
 			continue
 		if BANDE.has(lieu):        # couloirs et façades : une bande de couleur, soulignée d'orange
-			var bande := Color(BANDE[lieu])
+			var bande := Color(Donnees.plan.get("bande", BANDE)[lieu])
+			var lisere: Color = Donnees.plan.get("lisere", LISERE)
 			plat.call(g, d, 0.0, 0.66, 0.112, bande.darkened(0.12), bande)
-			plat.call(g, d, 0.0, 0.10, 0.118, LISERE, LISERE)
+			plat.call(g, d, 0.0, 0.10, 0.118, lisere, lisere)
 			if s > 0.0:
 				_mur_habille(m, lieu, u, plat, g, d)
 		else:

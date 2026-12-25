@@ -14,13 +14,15 @@ func verifie(ok: bool, texte: String) -> void:
 func _ready() -> void:
 	Partie.fichier = "user://essai_regles.sav"
 	Partie.set_process(false)
+	Donnees.ESSAI = false              # l'équilibre se vérifie avec le vrai budget
 	_plan()
 	_regles()
+	_emissions()
 	_absence()
 	var a := OS.get_cmdline_user_args()
-	for style in (["passif", "joueur"] if a.is_empty() else a):
-		for g in (0 if style == "rien" else 2):
-			_jouer(style, g + 1, 16 if style == "joueur" else 8)
+	for q in (["passif:1", "passif:2", "joueur:1", "joueur:2"] if a.is_empty() else a):      # style:partie
+		if q != "rien":
+			_jouer(q.get_slice(":", 0), int(q.get_slice(":", 1)), 16 if q.begins_with("joueur") else 8)
 	print("RÈGLES : ", "tout est bon" if erreurs == 0 else "%d erreur(s)" % erreurs)
 	get_tree().quit(1 if erreurs else 0)
 
@@ -63,7 +65,7 @@ func _guide() -> void:
 	verifie(Partie.construire("redaction:0") and Partie.embaucher("reporter", 0, "redaction:0"), "guide : recruter un reporter")
 	verifie(Partie.guide_bloque() and Partie.rythme() == 0.0, "l'horloge attend la fin du guide")
 	verifie(Partie.envoyer([Partie.reporters_libres()[0].id]), "guide : envoyer le reporter")
-	verifie(not Partie.guide_bloque() and Partie.rythme() == 1.0, "ensuite, une minute dure une seconde")
+	verifie(not Partie.guide_bloque() and Partie.rythme() == 2.0, "ensuite, la journée dure 12 minutes")
 
 
 func _jusqu_a(h: float) -> void:
@@ -140,7 +142,9 @@ func _regles() -> void:
 	argent = d.argent
 	for i in 300:
 		Partie.avancer()
-		verifie(d.argent == argent and Partie.net_du_jour() == 0.0 and d.audience == 0.0, "la nuit, tout est à zéro et la caisse ne baisse pas")
+		if d.argent != argent or Partie.net_du_jour() != 0.0 or d.audience != 0.0:
+			verifie(false, "la nuit, tout est à zéro et la caisse ne baisse pas (%s, %s, %s, %s, %s)" % [Donnees.heure(d.minute), d.argent - argent, Partie.net_du_jour(), d.audience, d.depenses])
+			break
 	Partie.construire("studio:4")
 	verifie(Partie.net_du_jour() == 0.0, "un achat de nuit ne fait pas baisser le compteur du jour")
 	_jusqu_a(6.1)
@@ -166,12 +170,9 @@ func _regles() -> void:
 			var prix: float = d.marches[0].montant
 			_jusqu_a(17.0)
 			verifie(d.marches.is_empty() and d.compteurs.marches == 1.0 and d.recettes.get("Marchés", 0.0) == prix, "marché : payé au retour")
-	verifie(d.sponsors.size() == 1 and d.invite != "", "sponsor et invité enregistrés")
+	verifie(d.sponsors.size() == 1 and not d.invite.is_empty(), "sponsor et invité enregistrés")
 	# Panne et réparation
-	d.pannes["studio:0"] = Partie.temps() + 500
-	Partie._calculer()
-	var panne: float = Partie.s.image
-	verifie(Partie.reparer("studio:0") and Partie.s.image > panne, "réparer rend la note du studio")
+	_panne()
 	# Émissions
 	verifie(not Partie.emission_possible() and Partie.programme(1050).cle == "rediffusion", "sans équipe au studio des émissions : rediffusion")
 	Partie.construire("emissions:1")
@@ -190,15 +191,15 @@ func _regles() -> void:
 	verifie(Donnees.francs(1234567) == "1\u00a0234\u00a0567\u00a0F" and Donnees.nombre(-1500) == "-1\u00a0500" and Donnees.court(1250000) == "1,25 M", "écriture des montants")
 
 
-## La nuit : ménage de 22h à minuit, impression de 23h à 5h, camion à 5h30, retour à 7h. Avant : l'entretien du matériel, dès 20h.
+## La nuit : ménage de 22h à minuit, impression de 23h à 5h. Le jour, les camions font des allers et retours.
 func _nuit() -> void:
 	var d: Dictionary = Partie.d
 	d.argent = 1e7
-	d.pannes = {}
+	_sans_panne()
 	_jusqu_a(9.0)
-	for q in [["imprimeur", "imprimerie:0", ""], ["agent", "stockage:3", "stockage:3"], ["technicien", "technique:4", "technique:4"]]:
-		if q[2] != "":
-			Partie.construire(q[2])
+	for q in [["imprimeur", "imprimerie:0"], ["agent", "stockage:3"], ["technicien", "technique:5"]]:
+		if Partie.niveau(q[1]) == 0:
+			Partie.construire(q[1])
 		verifie(Partie.embaucher(q[0], 2, q[1]), "recruter : " + q[0])
 	var qui := {}
 	for e in d.equipe:
@@ -207,15 +208,15 @@ func _nuit() -> void:
 	_jusqu_a(15.0)
 	verifie(qui.imprimeur.etat == "pause" and qui.agent.etat == "poste", "à 15h, l'imprimeur arrive et se repose")
 	_jusqu_a(20.0)
-	verifie(qui.technicien.etat == "entretien" and qui.technicien.tache.begins_with("emissions:"), "à 20h, le technicien entretient d'abord un studio qui n'est pas à l'antenne")
+	_sans_panne()
+	verifie(qui.technicien.etat in ["entretien", "repare"], "à 20h, le technicien entretient le matériel (%s)" % qui.technicien.etat)
 	_jusqu_a(21.99)
-	verifie(Partie.soigne("studio:1") and Partie.soigne("emissions:1"), "avant 22h, les caméras sont entretenues")
 	Partie.avancer()
 	verifie(qui.technicien.etat == "maison" and qui.agent.etat == "menage" and qui.agent.tache == "studio" and qui.imprimeur.etat == "pause", "à 22h : le ménage commence, le technicien rentre")
 	var argent: float = d.argent
 	_jusqu_a(23.0)
-	verifie(qui.imprimeur.etat == "poste" and d.tirage > 0, "à 23h, l'impression commence")
-	verifie(d.tirage <= Partie.charge_camions() and Partie.charge_camions() == 1000, "pas plus de journaux que le camion ne peut en porter")
+	verifie(qui.imprimeur.etat == "poste" and d.tirage > 0 and Partie.presses_en_marche(), "à 23h, l'impression commence")
+	verifie(d.tirage <= Partie.charge_camions(), "pas plus de journaux que les camions ne peuvent en livrer")
 	_jusqu_a(23.5)
 	verifie(d.imprimes > 0 and d.imprimes < d.tirage, "les journaux sortent peu à peu")
 	_jusqu_a(23.9)
@@ -223,23 +224,101 @@ func _nuit() -> void:
 		verifie(d.propre.get(cle, 0) == d.jour, "nettoyé avant minuit : " + cle)
 	_jusqu_a(0.1)
 	verifie(qui.agent.etat == "maison" and Partie.proprete() >= 0.8, "à minuit, l'agent rentre et les salles sont propres")
+	var tirage: int = d.tirage
 	_jusqu_a(5.0)
-	verifie(d.imprimes == d.tirage and qui.imprimeur.etat == "pause", "à 5h, tout est imprimé")
-	_jusqu_a(5.5)
-	verifie(qui.imprimeur.etat == "charge" and d.argent == argent, "à 5h30, on charge le camion ; la nuit n'a rien coûté")
-	_jusqu_a(5.9)
-	verifie(d.camions.has("parking:6") and d.tirage == 0, "le camion part en ville")
-	_jusqu_a(6.9)
-	verifie(qui.imprimeur.etat == "pause", "l'imprimeur reste jusqu'à 7h")
-	_jusqu_a(7.0)
-	verifie(qui.imprimeur.etat == "maison", "à 7h, l'imprimeur rentre")
-	_jusqu_a(7.3)
-	verifie(d.recettes.get("Journal papier", 0.0) > 0.0 and d.camions.is_empty() and d.compteurs.journaux > 0, "le camion rapporte l'argent des ventes")
+	verifie(d.stock >= tirage and qui.imprimeur.etat == "pause" and not Partie.presses_en_marche(), "à 5h, tout est imprimé")
+	_jusqu_a(5.7)
+	verifie(d.camions.has("parking:0") and d.camions["parking:0"].etat == "charge" and d.argent == argent, "à 5h40, le chauffeur charge ; la nuit n'a rien coûté")
+	_jusqu_a(6.6)
+	verifie(qui.imprimeur.etat == "maison" and d.camions["parking:0"].etat == "route", "le camion est en ville, l'imprimeur est rentré")
+	var tours := {"n": 0}
+	var compter := func(nom, _i): tours.n += 1 if nom == "camion_rentre" else 0
+	Partie.evenement.connect(compter)
+	_jusqu_a(20.5)
+	Partie.evenement.disconnect(compter)
+	verifie(tours.n >= 4 and d.stock == 0, "le camion fait des allers et retours toute la journée (%d)" % tours.n)
 	verifie(d.recettes["Journal papier"] > d.depenses["Impression"], "le journal papier rapporte plus qu'il ne coûte")
-	Partie.construire("parking:6")
-	verifie(Partie.charge_camions() == 3000, "un camion amélioré porte plus de paquets")
-	Partie.construire("parking:7")
-	verifie(Partie.charge_camions() == 4000, "deux camions portent encore plus")
+	var charge := Partie.charge_camions()
+	Partie.construire("parking:0")
+	verifie(Partie.charge_camions() > charge, "un camion amélioré porte plus de paquets")
+	charge = Partie.charge_camions()
+	Partie.construire("parking:1")
+	verifie(Partie.charge_camions() > charge, "deux camions portent encore plus")
+
+
+func _sans_panne() -> void:
+	for id in Partie.d.pannes.keys():
+		Partie._fin_panne(id)
+
+
+## Une panne : c'est le technicien qui vient réparer, sans que le joueur ne fasse rien.
+func _panne() -> void:
+	var d: Dictionary = Partie.d
+	_jusqu_a(8.2)
+	_sans_panne()
+	Partie.panne("accueil:11" if Partie.niveau("accueil:11") > 0 else "studio:1")
+	var id: String = d.pannes.keys()[0]
+	var argent: float = d.argent
+	if d.equipe.all(func(e): return e.metier != "technicien"):
+		_minutes(Donnees.REPARATION.sans + 60)
+		verifie(not d.pannes.has(id) and d.depenses.get("Réparations", 0.0) > 0.0, "sans technicien, une entreprise vient et se fait payer")
+		if Partie.niveau("technique:5") == 0:
+			Partie.construire("technique:5")
+		verifie(Partie.embaucher("technicien", 2, "technique:5"), "recruter un technicien")
+	_jusqu_a(8.2)
+	_sans_panne()
+	Partie.panne(id)
+	Partie.avancer()
+	var t: Dictionary = d.equipe.filter(func(e): return e.metier == "technicien")[0]
+	verifie(t.etat == "repare" and t.tache == id, "le technicien part réparer tout de suite")
+	argent = d.depenses.get("Réparations", 0.0)
+	_minutes(140)
+	verifie(not d.pannes.has(id) and t.etat == "poste" and d.depenses.get("Réparations", 0.0) == argent, "le technicien a réparé, sans facture")
+	Partie.licencier(t.id)
+
+
+## Pas d'émission sans présentateur ni caméraman ; un retard coûte de la réputation ; les cassettes vont jusqu'aux archives.
+func _emissions() -> void:
+	Partie.nouvelle_partie(8)
+	var d: Dictionary = Partie.d
+	_guide()
+	d.tuto = 9
+	d.argent = 1e8
+	d.rep = 80.0
+	for cle in Donnees.SALLES:
+		Partie.equiper(cle)
+	verifie(d.equipe.size() > 40 and Partie.postes_libres("studio").is_empty(), "tout équiper : %d personnes" % d.equipe.size())
+	_jusqu_a(5.0)
+	d.compteurs = {}
+	d.armoires = {}
+	_jusqu_a(9.45)
+	verifie(Partie.etat_studio("studio") == "prepare", "avant le journal, le studio se prépare")
+	Partie.pret = func(cle): return "le caméraman s'installe" if cle == "studio" and d.minute < 585 else ""
+	_jusqu_a(9.7)
+	verifie(Partie.en_direct() == "" and d.antenne.etat == "attente", "le journal attend le caméraman")
+	var rep: float = d.rep
+	_jusqu_a(9.76)
+	verifie(Partie.en_direct() == "studio" and d.antenne.retard == 15 and d.rep < rep and d.compteurs.get("retards", 0) == 1.0, "il commence en retard, et la réputation baisse")
+	_jusqu_a(10.4)
+	verifie(Partie.moment_jt() == ("interview" if d.invite.get("h", 0) == 570 else "jt"), "pendant le journal : l'interview")
+	_jusqu_a(11.4)
+	verifie(Partie.moment_jt() == "meteo", "à la fin du journal : la météo")
+	Partie.pret = Callable()
+	_jusqu_a(20.0)
+	verifie(d.compteurs.get("montages", 0) >= 3.0 and Partie.cassettes_rangees() >= 2 and d.compteurs.get("archives", 0) == Partie.cassettes_rangees(), "les cassettes : studio, régie, montage, archives (%s, %d)" % [d.compteurs.get("montages", 0), Partie.cassettes_rangees()])
+	# Une grève
+	d.colere = 99.9
+	for e in d.equipe:
+		e.energie = 5.0
+	for id in d.meubles.keys():
+		if id.begins_with("pause"):
+			d.meubles.erase(id)
+	d.propre = {}
+	_jusqu_a(10.0)
+	d.colere = 99.99
+	d.greve = Partie.temps() + 900
+	verifie(Partie.ce_qui_manque("studio") == "l'équipe est en grève", "pendant une grève, pas d'émission")
+	verifie(Partie.donner_prime() and d.greve == 0 and d.colere < 30.0, "une prime arrête la grève")
 
 
 ## Le studio des quiz : culture et divertissement, au même endroit.
@@ -254,17 +333,18 @@ func _quiz() -> void:
 	verifie(Partie.programme(960).salle == "quiz" and Partie.programme(960).nom == "Quiz en fête", "le quiz en fête passe à 16h, au studio des quiz")
 	_jusqu_a(15.9)
 	verifie(d.equipe.filter(func(e): return e.poste.begins_with("quiz:")).all(func(e): return e.etat == "poste"), "l'équipe des quiz est en place avant l'heure")
+	var quiz: float = d.compteurs.get("quiz", 0.0)
 	_jusqu_a(17.1)
-	verifie(d.compteurs.get("quiz", 0.0) == 1.0, "un quiz présenté")
+	verifie(d.compteurs.get("quiz", 0.0) == quiz + 1.0, "un quiz présenté")
 	# Le décor : il rend l'équipe plus heureuse et ne coûte rien chaque jour
 	var avant := Partie.moral()
 	var frais: float = Partie.charges()["Entretien"]
-	Partie.construire("redaction:17")
+	Partie.construire("redaction:14")
 	verifie(Partie.moral() > avant and Partie.charges()["Entretien"] == frais, "le décor rend l'équipe plus heureuse, sans frais")
 	for k in 3:
 		d.rep = 80.0
-		Partie.construire("redaction:17")
-	verifie(Partie.niveau("redaction:17") == 4, "le décor va jusqu'au niveau 4")
+		Partie.construire("redaction:14")
+	verifie(Partie.niveau("redaction:14") == 4, "le décor va jusqu'au niveau 4")
 
 
 func _absence() -> void:
@@ -293,14 +373,14 @@ func _absence() -> void:
 	var texte := Nuage.coder(Partie.d)
 	verifie(Nuage.decoder(texte) is Dictionary and Nuage.decoder(texte).argent == 777.0 and Nuage.decoder("") == null, "la partie passe en texte et revient")
 	var vieille: Dictionary = Nuage.decoder(texte)
-	vieille.version = 4
-	vieille.suite = 3
-	for k in ["imprimes", "tirage", "camions", "soin", "propre"]:
+	vieille.version = 5
+	for k in ["stock", "greve", "colere", "cassettes", "armoires", "antenne", "ville", "villes"]:
 		vieille.erase(k)
-	for id in vieille.meubles.keys():
-		if id.begins_with("quiz:") or id in ["parking:6", "accueil:7", "imprimerie:7", "pause:4"]:
-			vieille.meubles.erase(id)
-	verifie(Partie.reprendre(vieille) and Partie.d.version == 5 and Partie.d.suite == 4 and Partie.niveau("parking:6") == 1 and Partie.niveau("quiz:0") == 1 and Partie.niveau("accueil:7") == 1, "une partie de la version 3 est reprise")
+	vieille.camions = {}
+	vieille.meubles = {"studio:0": 3, "studio:1": 2, "accueil:0": 2, "redaction:0": 4, "redaction:8": 1, "parking:6": 2, "archives:0": 1, "archives:3": 2}
+	vieille.equipe = vieille.equipe.filter(func(e): return e.poste in ["studio:0", "studio:1", "redaction:0"])
+	var n: int = vieille.equipe.size()
+	verifie(Partie.reprendre(vieille) and Partie.d.version == 6 and Partie.niveau("parking:0") == 2 and Partie.niveau("studio:0") == 3 and Partie.d.equipe.size() == n, "une partie de la version 4 est reprise dans le nouvel immeuble")
 	_minutes(1500)
 	verifie(not Partie.reprendre({"version": 2}) and not Partie.reprendre(null), "une partie illisible est refusée")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Partie.fichier))
@@ -335,9 +415,6 @@ func _geste() -> bool:
 			return true
 	for o in d.occasions:
 		if Partie.accepter(o.id):
-			return true
-	for id in d.pannes:
-		if Partie.reparer(id):
 			return true
 	if Partie.envoyer(Partie.reporters_libres().map(func(x): return x.id)):
 		return true

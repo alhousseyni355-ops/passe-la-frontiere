@@ -42,6 +42,8 @@ func nouvelle_partie(graine := -1) -> void:
 	if graine >= 0:
 		_al.seed = graine
 	Donnees.choisir_plan(0)
+	_suite = {}
+	_suite_de = []
 	d = {"version": 6, "jour": 1, "minute": Donnees.DEBUT, "argent": float(Donnees.ARGENT_ESSAI if Donnees.ESSAI else Donnees.ARGENT_DEPART), "rep": 6.0, "abonnes": 0.0, "sujets": [], "sujet": -1,
 		"recettes": {}, "depenses": {}, "heure_r": {}, "heure_p": {}, "histo": [], "pic": 0.0, "record": 0.0, "sponsors": [], "marches": [], "occasions": [], "prochaine": 0, "ville": 0, "villes": {}, "temps_qu_il_fait": "soleil",
 		"tuto": 0, "missions": [], "suite": 0, "compteurs": {}, "jour_c": {}, "objectif": {}, "marketing": 0, "dernier": "", "n": 1, "sauve": 0, "heure_max": 0, "vus": 0.0}
@@ -176,14 +178,18 @@ func simuler_absence(secondes: int) -> void:
 	var compte_ := mini(secondes, Donnees.ABSENCE_MAX)
 	var avant := {"argent": d.argent, "rep": d.rep, "abonnes": d.abonnes, "c": d.compteurs.duplicate()}
 	_muet = true
-	for i in int(compte_ / 60.0 * Donnees.ABSENCE_RYTHME):
+	var tours := int(compte_ / 60.0 * Donnees.ABSENCE_RYTHME)
+	var caisse := [0.0]
+	for i in tours:
 		avancer()
+		if int((i + 1) * 24.0 / tours) > caisse.size() - 1:      # 24 points pour la courbe
+			caisse.append(d.argent - avant.argent)
 	_muet = false
 	var c: Dictionary = {}
 	for k in d.compteurs:
 		c[k] = d.compteurs[k] - avant.c.get(k, 0)
 	absence = {"duree": secondes, "compte": compte_, "recettes": c.get("total_r", 0.0), "depenses": c.get("total_p", 0.0), "solde": d.argent - avant.argent, "rep": d.rep - avant.rep,
-		"abonnes": d.abonnes - avant.abonnes, "audience": d.record, "actions": c, "dernier": d.dernier, "courbe": d.courbe.duplicate()}
+		"abonnes": d.abonnes - avant.abonnes, "audience": d.record, "actions": c, "dernier": d.dernier, "courbe": caisse}
 	changement.emit()
 
 
@@ -306,7 +312,7 @@ func _heure() -> void:
 	for k in d.heure_p:
 		depenser(d.heure_p[k], k)
 	for k in d.villes:                 # les autres chaînes continuent de travailler
-		var gain := roundf(maxf(0.0, d.villes[k].get("net", 0.0)) * 0.7)
+		var gain := net_chaine(int(k))
 		gagner(gain, "Chaîne de %s" % Donnees.PLANS[int(k)].nom)
 		r += gain
 	d.argent = roundf(d.argent)
@@ -393,7 +399,7 @@ func prix_meuble(id: String) -> int:
 
 
 func rang_meuble(id: String) -> int:
-	return Donnees.RANG_NIVEAU[mini(niveau(id) + 1, 4)]
+	return 0 if Donnees.ESSAI else Donnees.RANG_NIVEAU[mini(niveau(id) + 1, 4)]
 
 
 func construire(id: String) -> bool:
@@ -670,6 +676,11 @@ func _aide() -> void:
 
 func _equipe(m: int) -> void:
 	var t := temps()
+	var ici := [int(m / 5.0), d.jour, d.ville, d.antenne.get("h", 0), d.antenne.get("etat", "")]
+	if ici != _suite_de:                 # calculé une seule fois pour toute l'équipe, toutes les cinq minutes
+		_suite_de = ici
+		for cle in ["studio", "emissions", "quiz"]:
+			_suite[cle] = a_venir(cle, m)
 	for e in d.equipe.duplicate():
 		if e.etat == "greve":
 			continue
@@ -702,12 +713,16 @@ func _equipe(m: int) -> void:
 			envoyer([e.id])
 
 
+var _suite := {}
+var _suite_de := []
+
+
 ## Où doit être quelqu'un de l'antenne à la minute m : en salle de pause, au maquillage ou en studio.
 func _veut(e: Dictionary, m: int) -> String:
 	var salle: String = e.poste.get_slice(":", 0)
 	if en_direct() == salle and e.etat != "poste":      # la porte est fermée : plus personne n'entre
 		return "pause"
-	var p := a_venir(salle, m)
+	var p: Dictionary = _suite[salle] if _suite.has(salle) else a_venir(salle, m)
 	if p.is_empty():
 		return "pause"
 	var h: int = p.debut - Donnees.PREPARATION.equipe - {"emissions": 14, "quiz": 26}.get(salle, 0)
@@ -726,17 +741,15 @@ func retard_de(e: Dictionary, h: int) -> int:
 	return int((clampf((62.0 - moral()) * 1.5, 0.0, 45.0) + (12.0 if e.energie < 35.0 else 0.0)) * hasard)
 
 
+var _heures := {}
+
+
 ## La prochaine émission de ce studio (ou celle qui s'y tourne). {} s'il n'y en a plus aujourd'hui.
 func a_venir(salle: String, m: int) -> Dictionary:
-	var h := []
-	if salle == "studio":
-		for k in Donnees.JT:
-			h.append([Donnees.JT[k].heure, Donnees.DUREE_JT])
-	else:
-		for c in Donnees.CASES:
-			h.append([c, Donnees.DUREE_EMISSION])
-	h.sort()
-	for x in h:
+	if _heures.is_empty():
+		_heures = {"studio": Donnees.JT.values().map(func(k): return [k.heure, Donnees.DUREE_JT]), "emissions": Donnees.CASES.map(func(c): return [c, Donnees.DUREE_EMISSION])}
+		_heures.studio.sort()
+	for x in _heures.studio if salle == "studio" else _heures.emissions:
 		if m < x[0] + x[1] and not (d.antenne.get("h", -1) == x[0] and d.antenne.etat in ["annule", "fini"]):
 			var p := programme(x[0])
 			if p.salle == salle:
@@ -902,8 +915,10 @@ func _ajouter_reportage(e: Dictionary, q: float) -> void:
 
 func visites_par_heure() -> float:
 	var places := 0.0
-	for id in d.meubles:
-		if place(id)[0] == "comptoir" and not d.pannes.has(id):
+	var l: Array = Donnees.SALLES.accueil.places
+	for i in l.size():
+		var id := "accueil:%d" % i if l[i][0] == "comptoir" else ""
+		if d.meubles.has(id) and not d.pannes.has(id):
 			places += _effet(id, "clients") * rendement(id) * 1.15
 	return minf(places, (3.2 + d.rep * 0.26) * (1.0 + s.attente / 100.0))
 
@@ -935,7 +950,7 @@ func demande_journaux() -> float:
 	var q := 0.0
 	for r in d.reportages:
 		q = maxf(q, r.q)
-	return portee() * facteur_rep() * 0.026 * (0.3 + q)
+	return maxf(Donnees.PAQUET * 7.0, portee() * facteur_rep() * 0.026 * (0.3 + q))      # au moins un paquet à chaque tour de camion
 
 
 # ---------------------------------------------------------------- La nuit : impression, camions, ménage, entretien
@@ -1093,7 +1108,7 @@ func presses_en_marche() -> bool:
 func _camions(m: int) -> void:
 	var c: Dictionary = Donnees.CAMIONS
 	var t := temps()
-	var l := camions()
+	var l := camions() if m % 5 == 0 and d.stock > 0 else []
 	for i in l.size():
 		var id: String = l[i]
 		if not d.camions.has(id):
@@ -1730,7 +1745,7 @@ func _reparations() -> void:
 				e.phase = 0
 				e.fin = t + trajet(e.poste, id)
 				_signale("repare", {"id": e.id, "vers": id})
-			elif t >= p.t + Donnees.REPARATION.sans:      # personne : un dépanneur de la ville vient, et se fait payer
+			elif est_ouvert() and t >= p.t + Donnees.REPARATION.sans:      # personne : un dépanneur de la ville vient, et se fait payer
 				depenser(prix_reparation(id), "Réparations")
 				_reparee(id, "%s : réparé par une entreprise" % Donnees.MEUBLES[place(id)[0]].nom)
 		elif t >= e.fin:
@@ -1978,6 +1993,11 @@ func chaine_possible(i: int) -> bool:
 
 func chaine_ouverte(i: int) -> bool:
 	return d.ville == i or d.villes.has(str(i))
+
+
+## Ce que rapporte chaque heure une chaîne où le joueur n'est pas.
+func net_chaine(i: int) -> float:
+	return roundf(maxf(0.0, d.villes[str(i)].get("net", 0.0)) * 0.7) if d.villes.has(str(i)) else 0.0
 
 
 func ouvrir_chaine(i: int) -> bool:

@@ -72,6 +72,11 @@ static func guide(n: int) -> void:
 
 ## Un grand immeuble pour les photos : tout est construit au même niveau, tout le monde est là.
 static func preparer(niveau: int) -> void:
+	if niveau >= 10:                      # 14 : niveau 4, dans la deuxième ville
+		niveau %= 10
+		Partie.d.argent = 1e9
+		Partie.ouvrir_chaine(1)
+		Partie.aller_a(1)
 	Partie.d.rep = [8.0, 34.0, 58.0, 82.0][niveau - 1]
 	Partie.d.argent = 25000000.0
 	Partie.d.tuto = 9

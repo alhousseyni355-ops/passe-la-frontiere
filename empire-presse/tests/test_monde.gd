@@ -19,6 +19,12 @@ func _boite(id: String, n: int) -> Rect2:
 	return Rect2(c.position.x, c.position.z, c.size.x, c.size.z)
 
 
+func _ailleurs() -> void:
+	Partie.d.argent = 1e9
+	Partie.ouvrir_chaine(1)
+	Partie.aller_a(1)
+
+
 func _ready() -> void:
 	Partie.fichier = "user://essai_monde.sav"
 	var arg := OS.get_cmdline_user_args()
@@ -26,6 +32,8 @@ func _ready() -> void:
 	if arg.has("plan"):
 		print("niveau : plan")
 		Partie.nouvelle_partie(3)
+		if arg.has("2"):                     # l'immeuble de la deuxième chaîne
+			_ailleurs()
 		for cle in Donnees.SALLES:
 			var z: Rect2 = Donnees.SALLES[cle].zone
 			var nb: int = Donnees.SALLES[cle].places.size()

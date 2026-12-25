@@ -198,6 +198,25 @@ def tour_afrique(o):
     for i in range(3): o.b(0, i * .12, z + 2.0 - i * .4, 24 - i * .8, .12, 2.4, "b88b63", .02)
 
 
+def tour_verre(o):
+    """La tour de la deuxième ville : du verre bleu, un étage après l'autre, qui tourne en montant."""
+    verre, reflet, dalle = "3d7f9e", "7fc3da", "eef4f6"
+    for r, h in ((14.5, .20), (13.8, .40)): o.c(0, 0, 0, r, h, "c9d3d8", n=40)
+    o.b(0, .4, 0, 17, 3.6, 17, "dfe8ec", .25).b(0, .7, 0, 17.3, 2.5, 15.4, verre, .05).b(0, .7, 0, 15.4, 2.5, 17.3, verre, .05); o.b(0, 4.0, 0, 18, .5, 18, "0f8f94", .12)
+    for i in range(16):
+        k = 1 - .018 * i; L = 11.4 * k
+        with o.en(0, 4.5 + i * 2.7, 0, i * 4.5):
+            o.b(0, 0, 0, L, 2.25, L, verre, .06).b(0, 2.25, 0, L + .55, .45, L + .55, dalle, .05)
+            for a in range(4):
+                with o.en(0, 0, 0, a * 90):
+                    for j in range(5): o.b((j - 2) * L / 5, .10, L / 2 + .02, L / 5 - .35, 2.05, .05, reflet if (i * 3 + j * 2 + a) % 7 < 2 else "4f97b5", 0, brille=(i * 5 + j * 3 + a) % 11 == 0)
+    with o.en(0, 4.5 + 16 * 2.7, 0, 72): o.b(0, 0, 0, 7.4, 1.6, 7.4, dalle, .1).b(0, 1.6, 0, 5.2, 1.3, 5.2, "0f8f94", .1); o.c(0, 2.9, 0, .30, 7.5, "d7dee2", .10, 8); o.s_(0, 10.6, 0, .34, .34, .34, "ff4a3a", 8, 6)
+    # une petite tour ronde, à côté, et son jardin
+    for i in range(8): o.c(-13.5, .4 + i * 2.6, 9.5, 4.2, 2.15, "5aa3bd", n=28).c(-13.5, 2.55 + i * 2.6, 9.5, 4.5, .45, dalle, n=28)
+    o.c(-13.5, 21.2, 9.5, 2.6, 1.2, "0f8f94", n=24)
+    for x, z in ((9.5, 11.5), (12, 8), (-6, 12.6), (3.5, 13.0), (12.4, -4)): o.c(x, .35, z, .9, .55, "c9d3d8", n=14); o.s_(x, 1.6, z, 1.15, 1.25, 1.15, "4f9a52", 10, 7)
+
+
 SALLES = {"tele": tele, "quiz": quiz, "roue": roue, "camion": camion}
-DECOR = {"repas": repas, "paquet": paquet, "afrique": tour_afrique}
+DECOR = {"repas": repas, "paquet": paquet, "afrique": tour_afrique, "tour": tour_verre}
 DECOR.update({"pile%d" % k: pile(k) for k in range(6)})

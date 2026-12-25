@@ -201,3 +201,40 @@ def loin(v, vitres):
 
 
 for _i in range(3): VILLE["loin%d" % _i], VILLE["vitres_loin%d" % _i] = loin(_i, False), loin(_i, True)
+
+
+# ---------------------------------------------------------------- La deuxième ville : des immeubles modernes, verre et béton clair
+MODERNES = [("e9eef0", "0f8f94", 6), ("f3f1ea", "e8743b", 5), ("dfe7ec", "2f6fd6", 6), ("f1f4f5", "0f8f94", 11), ("d9e2e8", "2b3a55", 14)]      # béton, couleur, étages
+
+
+def moderne(v, vitres, simple=False):
+    beton, col, n = MODERNES[v]; L, P, E = 12.0, 11.0, 2.75
+    def f(o):
+        H = 3.4 + n * E; al = random.Random(v * 7 + 1)
+        if not vitres:
+            o.b(0, 0, 0, L - .5, H, P - .5, ton(beton, -.10), 0).b(0, 0, 0, L - .1, .5, P - .1, "9aa6ad", 0).b(0, 3.0, 0, L + .5, .42, P + .5, col, .06)
+            for e in range(1, n + 1): o.b(0, 3.05 + e * E, 0, L + (.45 if v != 1 or e % 2 else .1), .34, P + (.45 if v != 1 or e % 2 else .1), beton, .05)
+            if v in (1, 2):                      # des balcons, et un grand pan de couleur
+                for e in range(n): o.b((-2.6 if e % 2 else 2.4), 3.4 + e * E, P / 2 + .55, 3.8, .85, .9, "f8fafb" if v == 1 else "cfe3ea", .04)
+                o.b(L / 2 + .02, 3.4, -2.6, .3, H - 3.4, 1.7, col, .03)
+            if v == 0: o.b(-L / 2 + .7, 0, P / 2 + .02, 1.0, H + 1.0, .5, col, .04)
+            if v >= 3:                           # les tours : arêtes claires et couronne
+                for a in (-1, 1):
+                    for b in (-1, 1): o.b(a * (L / 2 + .02), 0, b * (P / 2 + .02), .6, H + .8, .6, beton, .05)
+            if simple: o.b(0, H, 0, L - 2, .9, P - 2, ton(beton, -.05), 0); return
+            o.b(0, H, 0, L + .3, .7, P + .3, beton, .05).b(0, H + .12, 0, L - .5, .62, P - .5, "aab7bd", 0).b(-2.6, H + .7, -1.6, 3.4, 1.5, 3.0, "c3ced4", .04).b(2.8, H + .7, 1.6, 1.6, .9, 1.6, "8f9ca4", .04).b(2.8, H + .7, -2.2, 1.6, .9, 1.6, "8f9ca4", .04)
+            if v in (1, 2):                      # un jardin sur le toit
+                for i in range(6): o.s_(-4.2 + i * 1.6, H + 1.0, P / 2 - 1.3, .62, .55, .55, "4f9a52", 8, 5)
+            if v == 4: o.c(-2.6, H + 2.2, -1.6, .10, 5.5, "d7dee2", .05, 6)
+            return
+        for ry, d, larg in ((0, P / 2, L), (90, L / 2, P), (-90, L / 2, P)):
+            with o.en(0, 0, 0, ry):
+                m = 4 if simple else 5; pas = (larg - .8) / m
+                for i in range(m): plan(o, -larg / 2 + .4 + pas * (i + .5), .55, d - .22, pas - .16, 2.35, (.9,) * 3)
+                for e in range(n):
+                    for i in range(m): plan(o, -larg / 2 + .4 + pas * (i + .5), 3.45 + e * E, d - .23, pas - (.12 if v != 1 else .7), E - .42, (al.choice((.12, .22, .32, .38, .60, 1.0)),) * 3)
+    return f
+
+
+for _i in range(5): VILLE["moderne%d" % _i], VILLE["vitres_moderne%d" % _i] = moderne(_i, False), moderne(_i, True)
+for _i, _v in enumerate((0, 3, 1)): VILLE["moderne_loin%d" % _i], VILLE["vitres_moderne_loin%d" % _i] = moderne(_v, False, True), moderne(_v, True, True)

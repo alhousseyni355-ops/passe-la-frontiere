@@ -399,6 +399,40 @@ def logo():
         lettres(t, h, .30, .06, nuit, None, z, y + .30, arc, 1.03, .10)
 
 
+# ------------------------------------------------------------ l'écran « Heureux de vous revoir » : les objets posés sur le journal
+def nature():
+    """Un micro de reporter, des journaux, des billets et des pièces, vus d'en haut."""
+    al = random.Random(7); marine = mat("nuit", "12235c", .42, coat=.5); orange = mat("orange", "ff9a1f", .35, coat=.6); blanc = mat("blanc", "f7f9ff", .4, coat=.4); noir = mat("noir", "1b2030", .38, coat=.5); dor = mat("dor", "f5a823", .5, .35); dor2 = mat("dor2", "ffcf5a", .55, .25); mousse = mat("mousse", "2a3a70", .95)
+    # la pile de journaux
+    img = bpy.data.images.load(UNE); m = bpy.data.materials.new("une"); m.use_nodes = True; n = m.node_tree; t = n.nodes.new("ShaderNodeTexImage"); t.image = img; p = n.nodes["Principled BSDF"]; n.links.new(t.outputs[0], p.inputs["Base Color"]); p.inputs["Roughness"].default_value = .85
+    for k in range(4):
+        G = groupe(1.75 + .05 * k, .35, .07 + .13 * k, 0, 0, -16 + (k * 37 % 11) - 5)
+        boite((0, 0, 0), (3.5, 4.5, .11), mat("papier", "e9e3d4", .9), .03)
+        bm = bmesh.new(); uv = bm.loops.layers.uv.new(); f = bm.faces.new([bm.verts.new(c) for c in ((-1.72, -2.22, .062), (1.72, -2.22, .062), (1.72, 2.22, .062), (-1.72, 2.22, .062))])
+        for lo, c in zip(f.loops, ((0, 0), (1, 0), (1, 1), (0, 1))): lo[uv].uv = c
+        me = bpy.data.meshes.new("u"); bm.to_mesh(me); bm.free(); objet("u", me, m, False)
+    # les billets
+    vert = mat("billet", "57b36c", .7); vert2 = mat("billet2", "2f8a4b", .7); clair = mat("billet3", "d9f2dd", .7)
+    for k in range(5):
+        groupe(-2.15 + .07 * k, -1.35 + .05 * k, .04 + .075 * k, 0, 0, 24 - 7 * k); boite((0, 0, 0), (2.7, 1.32, .055), clair, .02); boite((0, 0, .012), (2.48, 1.10, .05), vert, .02); cylindre((0, 0, .035), .36, .02, vert2, bis=.005)
+        for a in (-1, 1): cylindre((a * .98, .32, .035), .11, .02, clair, bis=.004); cylindre((a * .98, -.32, .035), .11, .02, clair, bis=.004)
+    # les pièces
+    for i, (x, y, h) in enumerate(((-3.75, -.35, 3), (-3.15, .25, 2), (-.62, -2.25, 2), (-3.95, -1.75, 1), (.35, -2.75, 1), (-2.75, .95, 1))):
+        for k in range(h):
+            groupe(x + .04 * math.sin(k * 2), y + .04 * math.cos(k * 3), .08 + .15 * k); cylindre((0, 0, 0), .37, .13, dor, bis=.03); cylindre((0, 0, .066), .28, .02, dor2, bis=.01)
+    # le micro, posé par-dessus
+    PERE[0] = None; M = groupe(-.55, .25, .95, 0, 66, 37); M.scale = (1.12,) * 3
+    tube([(0, 0, -2.5), (0, 0, -1.2), (0, 0, .1)], [.27, .33, .37], noir); cylindre((0, 0, -2.52), .29, .22, marine, bis=.05); cylindre((0, 0, -1.0), .345, .08, dor, bis=.02)
+    boite((0, 0, .62), (1.08, 1.08, 1.02), orange, .10); boite((0, 0, .62), (1.10, 1.10, .02), orange, .01)
+    boule((0, 0, 1.78), (.66, .66, .76), mousse)
+    boucles((0, 0, 1.78), (.67, .67, .77), mousse, None, .018, 26, 3)
+    for rot, pos in (((90, 0, 0), (0, -.553, .62)), ((90, 0, 90), (.553, 0, .62)), ((90, 0, -90), (-.553, 0, .62))):
+        e = bpy.data.objects.new("e", None); bpy.context.scene.collection.objects.link(e); e.parent = M; e.location = pos; e.rotation_euler = [math.radians(a) for a in rot]
+        c = bpy.data.curves.new("ep", "FONT"); c.body = "EP"; c.font = bpy.data.fonts.load(POLICE, check_existing=True); c.size = .74; c.align_x = "CENTER"; c.align_y = "CENTER"; c.extrude = .012; o = bpy.data.objects.new("ep", c); bpy.context.scene.collection.objects.link(o); o.parent = e; c.materials.append(blanc)
+    # l'ombre douce, gardée dans la transparence
+    PERE[0] = None; bpy.ops.mesh.primitive_plane_add(size=40, location=(0, 0, 0)); bpy.context.object.is_shadow_catcher = True
+
+
 # ------------------------------------------------------------ la une du journal (image à plat)
 def une(sortie):
     """Dessinée avec Pillow, hors de Blender : python3 outils/ouverture.py journal sortie.png"""
@@ -452,6 +486,9 @@ if __name__ == "__main__":
         ciel("9db4ff", .42)
         lumiere((-6, -9, 5), (0, 0, -1), 1350, 5, "fff0dc"); lumiere((7, -6, 2), (1, 0, -2), 420, 5, "ffd0a0"); lumiere((-5, 6, 4), (0, 0, -1), 900, 3, "8fb4ff"); lumiere((7, 7, 4), (2, 1, -1), 1100, 3, "ffb878")
         rendre(sortie, larg, int(larg * 1.09), ech, (1.35, -17, .1), (1.55, 0, -.42), 25.2)
+    elif genre == "nature":
+        UNE = sys.argv[5]; nature(); ciel("dfe8ff", .75); lumiere((-6, 5, 10), (0, 0, 0), 1500, 4, "fff3e0"); lumiere((7, -4, 7), (0, 0, 0), 420, 6, "cfe0ff")
+        rendre(sortie, larg, int(larg * .70), ech, (0, -7.5, 17.5), (-.15, -.25, .3), 20.5)
     elif genre == "fond":
         salle(); ciel("2b3f8f", .5); lumiere((0, 6, 8), (0, 13.6, 1), 2200, 7, "ffc27a"); lumiere((-8, 2, 4), (0, 12, 0), 900, 6, "9db8ff"); lumiere((8, 2, 0), (0, 12, -4), 900, 6, "ffb070")
         rendre(sortie, larg, int(larg * 1.5), ech, (0, -9, .6), (0, 9, .2), 44, False, .16, 9.)

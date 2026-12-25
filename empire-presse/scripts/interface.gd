@@ -65,6 +65,8 @@ var _gauche: VBoxContainer
 var _pastille: PanelContainer
 var _droite: VBoxContainer
 var _bas: PanelContainer
+var _b_appel: Button           # « Appeler l'équipe », quand une émission est en retard
+var _salle_appel := ""
 var _onglets := {}
 var _panneau: PanelContainer
 var _p_icone: PanelContainer
@@ -91,7 +93,12 @@ var _info_c: HBoxContainer
 var _voile: ColorRect
 var _fenetre: PanelContainer
 var _f_contenu: VBoxContainer
+var _une: EcranRetour          # l'écran « Heureux de vous revoir »
 var _a_refaire := false
+var _places := {}              # hauteur de chaque liste déjà ouverte
+var _cible := 0
+var _cible_n := 0
+var _recule := false
 var _guidait := false
 var _attente := 0.0
 var _vivants: Array[Callable] = []
@@ -526,6 +533,10 @@ func _construire() -> void:
 	_guide_txt.add_theme_constant_override("line_spacing", -2)
 	vg.add_child(_guide_txt)
 	# Gros boutons du bas
+	_b_appel = _bouton("", _appeler, ROUGE, true, 17)
+	_b_appel.visible = false
+	_b_appel.mouse_filter = Control.MOUSE_FILTER_STOP
+	racine.add_child(_b_appel)
 	_bas = PanelContainer.new()
 	_bas.add_theme_stylebox_override("panel", _style(Color.TRANSPARENT, 0, 0))
 	racine.add_child(_bas)
@@ -704,6 +715,7 @@ func _disposer() -> void:
 	var x := (t.x - l) / 2.0 if portrait else 8.0
 	_boite(_haut, Rect2(x, _marge_haut, l, 0))
 	_boite(_bas, Rect2(x, t.y - 74.0 - _marge_bas, l, 72.0))
+	_boite(_b_appel, Rect2(x + 62.0, t.y - 74.0 - _marge_bas - 62.0, l - 124.0, 52.0))
 	_placer_guide()
 	_taille_panneau()
 	_placer_info()
@@ -756,6 +768,8 @@ func _taille_panneau() -> void:
 
 func _centrer() -> void:
 	var t := get_viewport().get_visible_rect().size
+	if _une != null:
+		_une.disposer()
 	var l := minf(t.x - 28.0, 420.0)
 	_fenetre.custom_minimum_size = Vector2(l, 0)
 	_fenetre.size = Vector2(l, 0)
@@ -770,7 +784,9 @@ func ouvrir(v: Dictionary, bouger := true) -> void:
 	_confirme = ""
 	_panneau.visible = true
 	_bas.visible = not portrait
-	_defile.scroll_vertical = 0
+	_retenir(avant)
+	_viser(_places.get(_nom_vue(v), 0) if v.type == "salle" or _recule else 0)
+	_recule = false
 	_taille_panneau()
 	_placer_info()
 	var cle: String = v.get("cle", "")
@@ -783,7 +799,29 @@ func ouvrir(v: Dictionary, bouger := true) -> void:
 	_remplir()
 
 
+## Chaque liste garde sa place : après un achat ou un retour en arrière, on retrouve ce qu'on regardait.
+func _nom_vue(v: Dictionary) -> String:
+	return "%s:%s" % [v.get("type", ""), v.get("cle", "")]
+
+
+func _retenir(v: Dictionary) -> void:
+	if not v.is_empty() and _panneau.visible:
+		_places[_nom_vue(v)] = _ou()
+
+
+func _ou() -> int:
+	return _cible if _cible_n > 0 else _defile.scroll_vertical
+
+
+## Remet la liste à cette hauteur, le temps que les cartes trouvent leur taille.
+func _viser(y: int) -> void:
+	_cible = y
+	_cible_n = 4
+	_defile.scroll_vertical = y
+
+
 func fermer() -> void:
+	_retenir(vue)
 	vue = {}
 	camera.salle = ""
 	_panneau.visible = false
@@ -798,6 +836,7 @@ func fermer() -> void:
 
 func _reculer() -> void:
 	if vue.has("retour"):
+		_recule = true
 		ouvrir(vue.retour)
 	else:
 		fermer()
@@ -1023,6 +1062,9 @@ func _process(delta: float) -> void:
 		if Nuage.pret():
 			_tard = 0.0
 			_nuage_tardif()
+	if _cible_n > 0:
+		_cible_n -= 1
+		_defile.scroll_vertical = _cible
 	_guider(delta)
 	_attente -= delta
 	if _info.visible:
@@ -1048,11 +1090,9 @@ func _process(delta: float) -> void:
 
 func _rafraichir() -> void:
 	if _panneau.visible and not vue.is_empty():
-		var y := _defile.scroll_vertical
+		var y := _ou()
 		_remplir()
-		if y > 0:
-			await get_tree().process_frame
-			_defile.scroll_vertical = y
+		_viser(y)
 	_occasions()
 	if _voile.visible and _offre >= 0 and _etat_offre(_offre) != _offre_etat:      # l'offre a pu changer, ou finir
 		var f := _fenetre_f
@@ -1102,6 +1142,10 @@ func _actualiser() -> void:
 	for m in d.missions:
 		if Partie.mission_prete(m):
 			pretes += 1
+	_salle_appel = _a_appeler()
+	_b_appel.visible = _salle_appel != "" and not _panneau.visible
+	if _b_appel.visible:
+		_b_appel.text = "Appeler l'équipe" if d.antenne.get("etat", "") != "attente" else "En retard : appeler l'équipe"
 	_pastille.visible = pretes > 0
 	(_pastille.get_child(0) as Label).text = str(pretes)
 	var libres := Partie.reporters_libres().size() if Partie.heure_d_envoi() else 0
@@ -1113,6 +1157,25 @@ func _actualiser() -> void:
 		_guidait = Partie.guide_bloque()
 		_placer_guide()
 		_taille_panneau()
+
+
+## Le studio où il manque encore quelqu'un alors que l'émission va commencer. "" : tout va bien.
+func _a_appeler() -> String:
+	if Partie.guide_bloque() or Partie.d.greve > 0:
+		return ""
+	for cle in ["studio", "emissions", "quiz"]:
+		var e := Partie.etat_studio(cle)
+		if e == "attente" or e == "prepare" and Partie.a_venir(cle, Partie.d.minute).debut - Partie.d.minute <= 22:
+			if Partie.d.equipe.any(func(x): return x.metier in Partie.STUDIO and x.poste.begins_with(cle + ":") and x.etat != "poste"):
+				return cle
+	return ""
+
+
+func _appeler() -> void:
+	var n := Partie.appeler(_salle_appel) if _salle_appel != "" else 0
+	if n > 0:
+		son("alerte")
+		_message("%s : ils arrivent en studio" % _nb(n, "personne appelée"), "bien", _salle_appel)
 
 
 # ---------------------------------------------------------------- Messages
@@ -1195,6 +1258,10 @@ func _ouvrir_fenetre(f: Callable) -> void:
 
 func _fermer_fenetre() -> void:
 	_voile.visible = false
+	_fenetre.visible = true
+	if _une != null:
+		_une.queue_free()
+		_une = null
 	_offre = -1
 	_fenetre_f = Callable()
 	_vide(_f_contenu)
@@ -1239,29 +1306,12 @@ func _bienvenue() -> void:
 	_f_contenu.add_child(_bouton("Commencer", _fermer_fenetre, ORANGE, true, 18))
 
 
-## « Heureux de vous revoir ! »
+## « Heureux de vous revoir ! » : la une du journal, à la place de la petite fenêtre.
 func _retour(a: Dictionary) -> void:
-	_f_titre("Heureux de vous revoir !", "bien", VERT)
-	var m := int(a.duree / 60.0)
-	@warning_ignore("integer_division")
-	var duree := "%d h %02d min" % [m / 60, m % 60] if m >= 60 else "%d min" % m
-	_f_contenu.add_child(_texte("Absence : %s. L'équipe a continué seule%s." % [duree, " pendant 2 h, le maximum" if a.duree > a.compte + 60 else ""], 16, DOUX, normal, true))
-	var c := _ajoute_carte(_f_contenu, CARTE, TRAIT, 3)
-	_f_ligne(c, "Recettes", "+" + Donnees.francs(a.recettes), VERT_TXT)
-	_f_ligne(c, "Dépenses", _moins(a.depenses), ROUGE)
-	_f_ligne(c, "Solde", _signe(a.solde), VERT_TXT if a.solde >= 0 else ROUGE)
-	_f_ligne(c, "Réputation", ("%+.1f" % a.rep).replace(".", ","), VERT_TXT if a.rep >= 0 else ROUGE)
-	_f_ligne(c, "Public en ce moment", Donnees.nombre(a.audience))
-	if a.abonnes >= 1:
-		_f_ligne(c, "Nouveaux abonnés", "+" + Donnees.nombre(a.abonnes), VERT_TXT)
-	var e := _ajoute_carte(_f_contenu, CARTE, TRAIT, 3)
-	e.add_child(_texte("Ce que l'équipe a fait", 18, ENCRE, titre))
-	for q in [["jt", "journaux télévisés"], ["reportages", "reportages rapportés"], ["visites", "visiteurs reçus"], ["journaux", "journaux vendus"], ["marches", "marchés terminés"]]:
-		if a.actions.get(q[0], 0) >= 1:
-			_f_ligne(e, q[1].capitalize() if q[1].length() < 3 else q[1][0].to_upper() + q[1].substr(1), Donnees.nombre(a.actions[q[0]]))
-	if a.dernier != "":
-		e.add_child(_texte("Dernière nouvelle : " + a.dernier, 15, DOUX, normal, true))
-	_f_contenu.add_child(_bouton("Continuer", _fermer_fenetre, ORANGE, true, 18))
+	_fenetre.visible = false
+	_une = EcranRetour.new(self, a)
+	_voile.add_child(_une)
+	son("argent")
 
 
 func _nouveau_rang(r: int) -> void:
@@ -1294,9 +1344,9 @@ func _fin_tuto() -> void:
 	h0.add_child(v0)
 	_f_contenu.add_child(h0)
 	var c := _ajoute_carte(_f_contenu, CARTE, TRAIT, 7)
-	for q in [["horloge", MARINE, "Une minute du jeu dure une seconde. Les journaux passent à 9h30, midi et 19h, et durent 2 heures."], ["argent", VERT, "L'argent arrive à chaque heure. Plus tu as de public, plus tu gagnes."],
+	for q in [["horloge", MARINE, "Une journée dure 12 minutes. Les journaux passent à 9h30, midi et 19h, et durent 2 heures."], ["argent", VERT, "L'argent arrive à chaque heure. Plus tu as de public, plus tu gagnes."],
 			["journalistes", Color("0f9a66"), "Envoie tes reporters chaque jour : sans reportages, le journal est moins regardé."],
-			["imprimerie", Color("a23b72"), "La nuit, les imprimeurs travaillent. Les camions vendent le journal en ville au matin."],
+			["imprimerie", Color("a23b72"), "La nuit, les imprimeurs travaillent. Le jour, les camions livrent le journal en ville et reviennent."],
 			["construire", ORANGE, "Touche une salle pour débloquer et améliorer son matériel et son décor."]]:
 		var h := _ligne(10)
 		h.add_child(_tuile(q[0], q[1], 34))
@@ -1321,14 +1371,85 @@ func _occasions() -> void:
 		b.set_meta("o", o)
 		b.set_meta("j", j)
 		_droite.add_child(b)
+	if Partie.d.greve > 0 or Partie.d.colere >= 60.0:          # l'équipe n'est pas contente
+		var b := _bouton_icone("equipe", func(): _ouvrir_fenetre(_conditions), ROUGE, 56)
+		b.mouse_filter = Control.MOUSE_FILTER_STOP
+		_droite.add_child(b)
 	if not _vivants.has(_temps_occasions):
 		_vivants.append(_temps_occasions)
 
 
 func _temps_occasions() -> void:
 	for b in _droite.get_children():
+		if not b.has_meta("o"):
+			continue
 		var o: Dictionary = b.get_meta("o")
 		b.get_meta("j").value = 100.0 * (o.fin - Partie.temps()) / o.duree
+
+
+## La grève et ce qui fâche l'équipe : de quoi comprendre et agir tout de suite.
+func _conditions() -> void:
+	var d: Dictionary = Partie.d
+	if d.greve > 0:
+		_f_titre("L'équipe est en grève", "equipe", ROUGE, "Plus d'émission tant qu'elle ne reprend pas. La grève finit seule dans %d h." % maxi(1, roundi((d.greve - Partie.temps()) / 60.0)))
+	else:
+		_f_titre("L'équipe est mécontente", "equipe", ORANGE, "Si rien ne change, elle se mettra en grève.")
+	_f_contenu.add_child(_carte_humeur())
+	var c := _ajoute_carte(_f_contenu, CARTE, TRAIT, 7)
+	c.add_child(_texte("Ce qui peut aider", 18, ENCRE, titre))
+	for q in _plaintes():
+		var h := _ligne(9)
+		h.add_child(_tuile(q[0], q[1], 32))
+		h.add_child(_texte(q[2], 15, ENCRE, normal, true))
+		c.add_child(h)
+	var hb := _ligne(8)
+	_f_contenu.add_child(hb)
+	for b in [_bouton("Améliorer la pause", func(): _fermer_fenetre(); ouvrir({"type": "salle", "cle": "pause"}), ORANGE, true, 16), _bouton("Fermer", _fermer_fenetre, Color("c9d2e3"), true, 16)]:
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hb.add_child(b)
+
+
+func _plaintes() -> Array:
+	var d: Dictionary = Partie.d
+	var l := []
+	var pause := 0
+	for i in Donnees.SALLES.pause.places.size():
+		pause += Partie.niveau("pause:%d" % i)
+	if pause < Donnees.SALLES.pause.places.size() * 2:
+		l.append(["pause_cafe", Color("e0641c"), "La salle de pause est trop simple : cuisine, frigo, canapés, tables."])
+	if Partie.proprete() < 0.7:
+		l.append(["nettoyage", Color("3f8f5a"), "Les salles sont sales : recrute des agents d'entretien."])
+	var fatigue := 0
+	for e in d.equipe:
+		fatigue += 1 if e.energie < 40.0 else 0
+	if fatigue * 4 > d.equipe.size():
+		l.append(["horloge", BLEU, "%s : recrute pour partager le travail." % _nb(fatigue, "personne fatiguée")])
+	l.append(["etoile", Color("e9a800"), "Des plantes, des tapis et un beau décor dans chaque salle rendent l'équipe heureuse."])
+	return l
+
+
+## Le moral, la colère et la prime.
+func _carte_humeur() -> Control:
+	var p := VBoxContainer.new()
+	p.mouse_filter = Control.MOUSE_FILTER_PASS
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var c := _ajoute_carte(p, CARTE, TRAIT, 5)
+	for q in [["Moral de l'équipe", Partie.moral(), VERT if Partie.moral() > 55 else ORANGE], ["Colère", Partie.d.colere if Partie.d.greve == 0 else 100.0, ROUGE]]:
+		if q[0] == "Colère" and q[1] < 5.0:
+			continue
+		var h := _ligne()
+		h.add_child(_coupe(q[0], 16, ENCRE, gras))
+		h.add_child(_texte("%d / 100" % roundi(q[1]), 18, ENCRE, titre))
+		c.add_child(h)
+		c.add_child(_jauge(q[1], q[2], 9))
+	if Partie.d.greve > 0 or Partie.d.colere >= 20.0:
+		var prix := Partie.prix_prime()
+		c.add_child(_bouton("Donner une prime · " + Donnees.francs(prix), func():
+			if Partie.donner_prime():
+				son("argent")
+				if _voile.visible:
+					_fermer_fenetre(), VERT, Partie.peut(prix), 17))
+	return p
 
 
 func _etat_offre(id: int) -> String:
@@ -1438,13 +1559,13 @@ func _gain_salle(cle: String) -> String:
 				return "Il faut un journaliste et un caméraman"
 			return _nb(Partie.d.grille.filter(func(g): return Partie.studio_de(g) == cle).size(), "émission prévue") + " chaque jour"
 		"studio": return "Note du studio %d / 100 · pub %s / h" % [roundi(Partie.note_studio() * 100), Donnees.francs(Partie.recette_pub() * 60)]
-		"parking": return "Camions : %s journaux par nuit" % Donnees.nombre(Partie.charge_camions())
+		"parking": return "Camions : jusqu'à %s journaux par jour" % Donnees.nombre(Partie.charge_camions())
 		"technique": return "Antenne captée par %s personnes" % Donnees.nombre(Partie.portee())
 		"pause": return "Moral de l'équipe : %d / 100" % roundi(Partie.moral())
-		"montage": return "Reportages montés : +%d %%" % roundi(minf(24.0, s.montage * 0.13))
+		"montage": return "%s · reportages montés : +%d %%" % [_nb(Partie.d.cassettes.filter(func(c): return c.ou == "regie").size(), "cassette à monter"), roundi(minf(24.0, s.montage * 0.13))]
 		"regie": return "Note du studio %d / 100" % roundi(Partie.note_studio() * 100)
 		"reunion": return "Prix des publicités : +%d %%" % roundi(s.pub)
-		"archives": return "%s abonnés · %s / h" % [Donnees.nombre(Partie.d.abonnes), Donnees.francs(Partie.recette_web())]
+		"archives": return "%d cassettes rangées · %s abonnés · %s / h" % [Partie.cassettes_rangees(), Donnees.nombre(Partie.d.abonnes), Donnees.francs(Partie.recette_web())]
 		"stockage": return "Salles propres : %d %% · usure -%d %%" % [roundi(Partie.proprete() * 100.0), roundi(s.proprete)]
 		"imprimerie":
 			if Partie.d.tirage > 0:
@@ -1488,6 +1609,11 @@ func _salle(cle: String) -> void:
 		_entete.add_child(h)
 	if cle == "redaction" and Partie.reporters().size() > 0:
 		_entete.add_child(_ligne_envoi())
+	if Donnees.ESSAI and not Partie.guide_bloque() and Partie.equiper(cle, false) > 0:
+		_entete.add_child(_bouton("Tout équiper · %s" % Donnees.francs(Partie.equiper(cle, false)), func():
+			if Partie.peut(Partie.equiper(cle, false)):
+				Partie.equiper(cle)
+				son("argent"), MARINE, true, 15))
 	# Le meuble choisi
 	var nb: int = i.places.size()
 	if not vue.has("id"):
@@ -1640,6 +1766,20 @@ func _fiche(id: String) -> void:
 		v.add_child(hp)
 	elif n == 0 or n == 4:
 		v.add_child(_coupe(m.texte, 14, DOUX, normal))
+	if Partie.place(id)[0] == "etagere" and n > 0:          # l'armoire se remplit cassette après cassette
+		var ha := _ligne(8)
+		var la := _texte("", 15, ENCRE, gras)
+		ha.add_child(la)
+		var ja := _jauge(0, BLEU, 9)
+		ha.add_child(ja)
+		c.add_child(ha)
+		var maja := func():
+			var k: int = Partie.d.armoires.get(id, []).size()
+			var tout := Partie.capacite_armoire(id)
+			la.text = "%d / %d cassettes%s" % [k, tout, " · pleine" if k >= tout else ""]
+			ja.value = 100.0 * k / tout
+		maja.call()
+		_vivants.append(maja)
 	for e in Partie.d.equipe:          # qui travaille ici ?
 		if e.poste == id:
 			var b := _bouton("", func(): ouvrir({"type": "employe", "id": e.id, "retour": vue}), Color("e4ebf8"))
@@ -1726,6 +1866,10 @@ func _etat(e: Dictionary) -> String:
 		"poste": return "Imprime le journal" if e.metier == "imprimeur" else "À son poste"
 		"pause": return "Se repose avant la nuit" if e.metier == "imprimeur" else "En salle de pause"
 		"charge": return "Charge le camion"
+		"greve": return "En grève"
+		"loge": return "Au maquillage"
+		"repare": return "Répare : " + Donnees.MEUBLES[Partie.place(e.tache)[0]].nom.to_lower() if e.get("tache", "") != "" else "Va réparer"
+		"cassette": return {"realisateur": "Rapporte une cassette du studio", "monteur": "Monte un film" if e.get("phase", 0) >= 2 else "Va chercher une cassette", "archiviste": "Range une cassette"}.get(e.metier, "Porte une cassette")
 		"menage": return "Nettoie : " + Donnees.SALLES[e.tache].nom.to_lower() if e.get("tache", "") != "" else "Fait le ménage"
 		"entretien": return "Entretient : " + Donnees.MEUBLES[Partie.place(e.tache)[0]].nom.to_lower() if e.get("tache", "") != "" else "À son poste"
 		"terrain":
@@ -1789,15 +1933,11 @@ func _personnel() -> void:
 	if d.equipe.is_empty():
 		return
 	_section("Ton équipe", null, str(d.equipe.size()))
-	var c := _ajoute_carte(_contenu, CARTE, TRAIT, 4)
-	var h := _ligne()
-	h.add_child(_icone("bien", 22, MARINE))
-	h.add_child(_coupe("Moral de l'équipe", 16, ENCRE, gras))
-	h.add_child(_texte("%d / 100" % roundi(Partie.moral()), 18, ENCRE, titre))
-	c.add_child(h)
-	c.add_child(_jauge(Partie.moral(), VERT if Partie.moral() > 55 else ORANGE, 9))
+	_contenu.add_child(_carte_humeur())
+	if Partie.d.colere >= 40.0 or Partie.d.greve > 0:
+		_contenu.add_child(_bouton("Pourquoi l'équipe est mécontente ?", func(): _ouvrir_fenetre(_conditions), ORANGE, true, 15))
 	if Partie.moral() < 60:
-		c.add_child(_texte("Des plantes, un canapé, une cuisine : l'ambiance fait travailler plus vite.", 14, DOUX, normal, true))
+		_contenu.add_child(_texte("Des plantes, un canapé, une cuisine : l'ambiance fait travailler plus vite.", 14, DOUX, normal, true))
 	for m in Donnees.METIERS:
 		for e in d.equipe:
 			if e.metier == m:
@@ -1991,6 +2131,19 @@ func _employe(id: int) -> void:
 
 func _liste_salles() -> void:
 	_tete("Construire", "Toutes les salles sont ouvertes : équipe-les", "construire", ORANGE)
+	if Donnees.ESSAI and not Partie.guide_bloque():
+		var total := 0
+		for cle in Donnees.SALLES:
+			total += Partie.equiper(cle, false)
+		if total > 0:
+			var c := _ajoute_carte(_contenu, Color("e6f7ec"), Color("8fd3a8"), 6)
+			c.add_child(_texte("Partie d'essai", 18, ENCRE, titre))
+			c.add_child(_texte("Tous les niveaux sont ouverts. Ce bouton monte chaque salle d'un niveau et recrute l'équipe.", 14, DOUX, normal, true))
+			c.add_child(_bouton("Tout équiper · " + Donnees.francs(total), func():
+				for cle in Donnees.SALLES:
+					if Partie.peut(Partie.equiper(cle, false)):
+						Partie.equiper(cle)
+				son("argent"), VERT, Partie.peut(total), 17))
 	var g := GridContainer.new()
 	g.columns = 2
 	g.add_theme_constant_override("h_separation", 8)
@@ -2026,6 +2179,49 @@ func _liste_salles() -> void:
 		hj.add_child(_texte("%d / %d" % [n, i.places.size()], 14, DOUX, gras))
 		v.add_child(hj)
 		g.add_child(b)
+	if not Partie.guide_bloque():
+		_chaines()
+
+
+## Les chaînes : une autre ville, un autre immeuble, une autre équipe. Celle que l'on quitte continue de travailler.
+func _chaines() -> void:
+	if Donnees.PLANS.size() < 2:
+		return
+	_section("Tes chaînes")
+	for i in Donnees.PLANS.size():
+		var p: Dictionary = Donnees.PLANS[i]
+		var c := _ajoute_carte(_contenu, CARTE, TRAIT, 6, 9)
+		var h := _ligne(10)
+		c.add_child(h)
+		h.add_child(_tuile("carte", Color(p.couleur), 44))
+		var v := _colonne(-2)
+		v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(v)
+		v.add_child(_coupe("Empire Presse " + p.nom, 18, ENCRE, titre))
+		var ici: bool = Partie.d.ville == i
+		var dit: String = p.texte
+		if ici:
+			dit = "Tu es ici."
+		elif Partie.chaine_ouverte(i):
+			dit = "Rapporte %s / h" % Donnees.francs(Partie.net_chaine(i))
+		elif not Partie.chaine_possible(i):
+			dit = "Au rang « %s »." % Donnees.RANGS[3].nom
+		v.add_child(_texte(dit, 14, DOUX, normal, true))
+		if ici:
+			continue
+		if Partie.chaine_ouverte(i):
+			h.add_child(_bouton("Y aller", func(): _changer_ville(i), ORANGE))
+		else:
+			h.add_child(_bouton("Ouvrir\n" + Donnees.francs(Donnees.PRIX_CHAINE), func():
+				if Partie.ouvrir_chaine(i):
+					son("jingle"), VERT, Partie.chaine_possible(i) and Partie.peut(Donnees.PRIX_CHAINE), 15))
+
+
+func _changer_ville(i: int) -> void:
+	fermer()
+	Partie.aller_a(i)
+	camera.vue_depart()
+	_message("Bienvenue à %s" % Donnees.PLANS[i].nom, "bien", "")
 
 
 # ---- Programmes
@@ -2500,9 +2696,9 @@ func _reglages() -> void:
 		h.add_child(b)
 	_section("Comment jouer")
 	var a := _ajoute_carte(_contenu, CARTE, TRAIT, 8)
-	for t in ["Glisse un doigt pour te déplacer. Écarte deux doigts, ou touche + et -, pour zoomer.", "Touche une salle pour débloquer du matériel, l'améliorer et recruter.", "Une minute du jeu dure une seconde. L'argent arrive à chaque heure.", "Les journaux passent à 9h30, midi et 19h. Ils durent 2 heures.",
+	for t in ["Glisse un doigt pour te déplacer. Écarte deux doigts, ou touche + et -, pour zoomer.", "Touche une salle pour débloquer du matériel, l'améliorer et recruter.", "Une journée du jeu dure 12 minutes. L'argent arrive à chaque heure.", "Les journaux passent à 9h30, midi et 19h. Ils durent 2 heures.",
 			"Avant et après le journal, journalistes et caméramans sont en salle de pause.", "Les reporters viennent quand tu les envoies : touche le micro vert. Au retour, ils donnent leur travail aux imprimeurs.", "Un client propose un marché ? Accepte, et tes reporters font la mission.",
-			"Un bon journal, c'est de bons reportages, un beau studio et une équipe en forme.", "Dès 20h, les techniciens entretiennent caméras et projecteurs. À 22h, les agents nettoient les salles.", "De 23h à 5h, on imprime le journal. Les camions partent vers 6h et rapportent l'argent des ventes.",
+			"Un bon journal, c'est de bons reportages, un beau studio et une équipe en forme.", "Dès 20h, les techniciens entretiennent caméras et projecteurs. À 22h, les agents nettoient les salles.", "De 23h à 5h, on imprime. Le jour, les chauffeurs chargent les camions, livrent en ville et reviennent.", "Une émission attend son présentateur, ses caméramans et le public. En retard, elle te coûte de la réputation : touche « Appeler l'équipe ».", "Un appareil en panne ? Le technicien y va avec ses outils.", "Une équipe mal logée se met en grève : soigne la salle de pause, ou donne une prime.",
 			"Le décor de chaque salle rend l'équipe plus heureuse, donc plus rapide.", "La nuit, tu ne perds rien.", "Tu ne peux pas perdre : si la caisse est vide, une aide arrive.", "Quand tu fermes le jeu, l'équipe continue seule pendant 2 heures."]:
 		var h := _ligne(9)
 		var i := _icone("valide", 17, VERT_TXT)
