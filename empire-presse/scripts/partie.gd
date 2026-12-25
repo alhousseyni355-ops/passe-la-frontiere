@@ -725,12 +725,17 @@ func _veut(e: Dictionary, m: int) -> String:
 	var p: Dictionary = _suite[salle] if _suite.has(salle) else a_venir(salle, m)
 	if p.is_empty():
 		return "pause"
-	var h: int = p.debut - Donnees.PREPARATION.equipe - {"emissions": 14, "quiz": 26}.get(salle, 0)
+	var h: int = p.debut - avance(salle)
 	if e.get("appel", 0) == d.jour * 1440 + p.debut or m >= h + retard_de(e, p.debut):
 		return "poste"
 	if e.metier != "cameraman" and m >= h - 34 and m >= Donnees.OUVERTURE + 20 and loge_ouverte():
 		return "loge"
 	return "pause"
+
+
+## Combien de minutes avant l'émission l'équipe se met en route : selon la distance entre la salle de pause et le studio.
+func avance(salle: String) -> int:
+	return maxi(Donnees.PREPARATION.equipe, 14 + maxi(trajet("pause:0", salle + ":0"), trajet("loges:0", salle + ":0")))
 
 
 ## Une équipe de mauvaise humeur ou fatiguée traîne en salle de pause : l'émission risque de commencer en retard.
@@ -1323,7 +1328,7 @@ func _antenne(m: int) -> void:
 			a.motif = manque
 			a.retard += 1
 			d.note = 0.03
-			if a.retard == 2:
+			if a.retard == Donnees.PREPARATION.tolere + 1:          # quelques minutes, le temps que chacun s'installe : ce n'est pas un retard
 				_dire("%s en retard : %s" % [p.nom, manque], "alerte", p.salle)
 				_change()
 			elif a.retard >= Donnees.PREPARATION.retard_max:
@@ -1341,7 +1346,7 @@ func _antenne(m: int) -> void:
 		if b.fin > t:
 			f *= b.f
 	if a.get("etat", "") == "direct":
-		f *= maxf(0.2, 1.0 - 0.02 * a.retard)
+		f *= maxf(0.2, 1.0 - 0.02 * maxi(0, a.retard - Donnees.PREPARATION.tolere))
 	d.audience = lerpf(d.audience, audience_prevue(d.note, m) * f, 0.10)
 	d.pic = maxf(d.pic, d.audience)
 	d.record = maxf(d.record, d.audience)
@@ -1366,9 +1371,9 @@ func _commencer(p: Dictionary) -> void:
 	a.etat = "direct"
 	a.motif = ""
 	var retard := ""
-	if a.retard > 2:
+	if a.retard > Donnees.PREPARATION.tolere:
 		retard = " avec %d min de retard" % a.retard
-		reputation(-0.04 * a.retard)
+		reputation(-0.05 * (a.retard - Donnees.PREPARATION.tolere) - 0.2)
 		compte("retards")
 	else:
 		compte("a_l_heure")
@@ -1641,7 +1646,7 @@ func _dix_minutes(m: int) -> void:
 	_humeur()
 	if not d.invite.is_empty() and m >= d.invite.get("h", 0) + INTERVIEW[1]:
 		d.invite = {}                  # l'interview est finie : on appelle déjà l'invité du journal suivant
-	if _heure_invite() > 0 and m >= _heure_invite() - Donnees.PREPARATION.public - 25:
+	if _heure_invite() > 0 and m >= _heure_invite() - avance("studio") - 95:
 		_inviter()
 	# Pannes : plus il y a de matériel, plus il faut de techniciens. Jamais dans un studio en direct.
 	var risque: float = 0.0050 * sqrt(float(s.niveaux)) * (1.0 - s.fiable / 100.0) * (1.0 - s.proprete / 100.0)

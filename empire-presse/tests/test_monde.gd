@@ -195,6 +195,7 @@ var paquets := 0
 var _porteurs := {}
 var _dedans := {}              # ceux qui sont dans le studio en direct
 var _direct := ""
+var _motifs := {}              # pourquoi une émission attend
 
 
 ## Une émission ne commence qu'avec son équipe en place, et personne n'entre pendant le direct.
@@ -210,19 +211,23 @@ func _studios(m: Monde) -> void:
 		for g in m._foule:
 			if is_instance_valid(g) and Batiment.salle_en(g.position.x, g.position.z) == cle:
 				ici[g] = true
+	if Partie.d.antenne.get("etat", "") == "attente":
+		_motifs[Partie.d.antenne.motif] = _motifs.get(Partie.d.antenne.motif, 0) + 1
 	if cle != _direct:
 		if cle != "":
 			var a: Dictionary = Partie.d.antenne
 			var eq: Array = Partie.d.equipe.filter(func(e): return e.poste.begins_with(cle + ":") and e.metier in ["journaliste", "cameraman", "meteo"])
-			for e in eq:
+			for e in eq if Partie.d.minute - a.h - a.retard < 3 else []:          # (l'essai peut commencer au milieu d'une émission)
 				var g: Personnage = m.gens[e.id]
 				if g.occupe() or g.dehors or Batiment.salle_en(g.position.x, g.position.z) != cle:
 					faute("%s commence sans %s (%s, %s)" % [a.nom, e.metier, e.etat, g.etat])
-			bilan.append("%s %s +%d min (%s), public %d/%d, invités %d" % [a.nom, Donnees.heure(a.h), a.retard, a.get("motif", ""), m.public.tribunes.assis(cle), m.public.tribunes.places[cle].size(), ici.keys().filter(func(g): return g.etat == "invite").size() + m.public.politiques.filter(func(q): return q.etape == 4).size()])
+			bilan.append("%s %s +%d min (%s), public %d/%d, invités %d" % [a.nom, Donnees.heure(a.h), a.retard, ", ".join(_motifs.keys().map(func(k): return "%s ×%d" % [k, _motifs[k]])), m.public.tribunes.assis(cle), m.public.tribunes.places[cle].size(), ici.keys().filter(func(g): return g.etat == "invite").size() + m.public.politiques.filter(func(q): return q.etape == 4).size()])
 	elif cle != "":
 		for g in ici:
 			if not _dedans.has(g):
 				faute("%s entre dans %s pendant le direct (%s, %s) à %s %s" % [g.infos.get("metier", "visiteur"), cle, g.etat, g.infos.get("etat", ""), Donnees.heure(Partie.d.minute), g.position])
+	if cle != "":
+		_motifs = {}
 	_direct = cle
 	_dedans = ici
 

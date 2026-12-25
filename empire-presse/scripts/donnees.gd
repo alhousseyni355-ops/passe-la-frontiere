@@ -21,7 +21,7 @@ const DUREE_ENTRETIEN := 9
 # Une panne : le technicien prend ses outils, y va et répare. Sans technicien, un dépanneur de la ville vient, plus tard, et se fait payer.
 const REPARATION := {"trajet": 14, "travail": 40, "sans": 300, "prix": 0.10}
 # Le public et l'équipe se préparent avant chaque émission ; les portes ferment quand elle commence.
-const PREPARATION := {"public": 75, "equipe": 40, "installe": 30, "retard_max": 45}
+const PREPARATION := {"public": 75, "equipe": 40, "tolere": 8, "retard_max": 45}
 # Les cassettes : studio -> régie -> montage -> archives (minutes de travail à chaque étape)
 const CASSETTES := {"regie": 45, "montage": 70, "archives": 30}
 const CAPACITE_ARMOIRE := [0, 12, 18, 24, 32]      # cassettes dans une armoire d'archives, selon son niveau
@@ -154,7 +154,7 @@ const PIECES := {
 		"places": [["debat", 7.6, 3.0, 0], ["camera_e", 7.6, 8.1, 0], ["camera_e", 5.0, 7.6, -18], ["camera_e", 10.2, 7.6, 18], ["lumiere_e", 2.6, 5.6, 0], ["lumiere_e", 12.6, 5.6, 0], ["gradin", 5.5, 11.9, 180], ["gradin", 10.3, 11.9, 180], ["tapis", 7.6, 4.8, 0], ["deco", 0, 0, 0]]},
 	"quiz": {"nom": "Studio des quiz", "icone": "quiz", "sol": "studio_q", "texte": "Quiz de culture et grands jeux, avec le public.",
 		"places": [["quiz", 7.4, 3.2, 0], ["camera_q", 7.4, 8.1, 0], ["camera_q", 4.8, 7.6, -18], ["camera_q", 10.0, 7.6, 18], ["lumiere_q", 2.4, 5.6, 0], ["lumiere_q", 12.4, 5.6, 0], ["roue", 1.6, 2.6, 24], ["gradin_q", 5.5, 11.9, 180], ["gradin_q", 10.3, 11.9, 180], ["tapis", 7.4, 5.0, 0], ["deco", 0, 0, 0]]},
-	"loges": {"nom": "Loges", "icone": "loges", "sol": "loges", "texte": "Maquillage et costumes, avant chaque passage à l'antenne.",
+	"loges": {"nom": "Loges", "icone": "loges", "sol": "loges", "texte": "Maquillage et costumes avant l'antenne.",
 		"places": [["coiffeuse", 1.8, 0.7, 0], ["coiffeuse", 4.4, 0.7, 0], ["coiffeuse", 7.0, 0.7, 0], ["portant", 0.75, 3.4, 90], ["portant", 0.75, 5.6, 90], ["canape", 4.9, 5.95, 180], ["tapis", 4.9, 3.9, 0], ["deco", 0, 0, 0]]},
 	"regie": {"nom": "Régie", "icone": "regie", "sol": "regie", "texte": "Le chef d'orchestre de l'antenne, devant son mur d'écrans.",
 		"places": [["mur", 4.5, 0.45, 0], ["console", 2.45, 3.7, 0], ["console", 6.45, 3.7, 0], ["console", 4.9, 6.85, 0], ["tapis", 4.5, 4.9, 0], ["deco", 0, 0, 0]]},

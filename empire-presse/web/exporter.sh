@@ -14,6 +14,8 @@ rm -rf build/web; mkdir -p build/web; touch build/.gdignore
 gzip -9nc "$T/out/index.wasm" | base64 -w0 > build/web/moteur.txt
 base64 -w0 "$T/out/index.pck" > build/web/jeu.txt
 cp "$T/out/index.js" "$T"/out/index.audio*.js build/web/
+test "$(grep -o 'window\.innerHeight' build/web/index.js | wc -l)" = 1          # le moteur demande la hauteur à la page (EPH, dans index.html)
+sed -i 's/window\.innerHeight/window.EPH()/' build/web/index.js
 cp web/images/* build/web/; cp assets/musique/sahel.mp3 build/web/musique.mp3
 sed -e "s/__MOTEUR__/$(stat -c %s build/web/moteur.txt)/" -e "s/__JEU__/$(stat -c %s "$T/out/index.pck")/" web/index.html > build/web/index.html
 ls -la build/web

@@ -18,9 +18,9 @@ func _ready() -> void:
 	add_child(_vue)
 	var cam := Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
-	cam.size = 1.0
+	cam.size = 0.9
 	cam.basis = Basis.looking_at(Vector3(-0.28, -0.06, -1.0).normalized())
-	cam.position = Vector3(0, 1.88, 0) + cam.basis.z * 5.0
+	cam.position = Vector3(0, 1.79, 0) + cam.basis.z * 5.0
 	_vue.add_child(cam)
 	var s := DirectionalLight3D.new()
 	s.basis = Basis.looking_at(Vector3(-0.6, -0.7, -0.8))

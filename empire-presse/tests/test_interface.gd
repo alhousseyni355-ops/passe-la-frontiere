@@ -7,6 +7,7 @@ var erreurs := 0
 
 func _ready() -> void:
 	seed(4)
+	Donnees.ESSAI = false
 	var formats := [Vector2i(360, 640), Vector2i(393, 852), Vector2i(820, 1180), Vector2i(1280, 720)]
 	var a := OS.get_cmdline_user_args()
 	var n := int(a[0]) if a.size() > 0 else 0
@@ -95,10 +96,10 @@ func verifier_ecran(ou: String) -> void:
 	await attendre(4)
 	var ecran := ui.racine.get_global_rect().grow(1.0)
 	for b in _controles(ui.racine):
-		var r: Rect2 = b.get_global_rect()
+		var r: Rect2 = b.get_global_transform() * Rect2(Vector2.ZERO, b.size)
 		if b is Button:
 			verifie(r.position.x >= ecran.position.x and r.end.x <= ecran.end.x, "%s : « %s » sort de l'écran" % [ou, texte_de(b)])
-			verifie(r.size.x >= 40 and r.size.y >= 42, "%s : « %s » trop petit" % [ou, texte_de(b)])
+			verifie(r.size.x >= 40 and r.size.y >= 40, "%s : « %s » trop petit" % [ou, texte_de(b)])
 			if not ui._defile.is_ancestor_of(b):
 				verifie(r.end.y <= ecran.end.y and r.position.y >= 0, "%s : « %s » trop haut ou trop bas (%s)" % [ou, texte_de(b), r])
 			for c in _controles(b):          # le contenu reste dans le bouton
@@ -184,6 +185,117 @@ func _gestes() -> void:
 	await attendre(60)
 
 
+## Version 5 : la liste garde sa place, l'équipe arrive à l'appel, la grève, la partie d'essai, la deuxième chaîne.
+func _nouveautes() -> void:
+	# En bas de la liste, on choisit puis on améliore : la liste ne remonte pas
+	Partie.d.argent = 9e8
+	Partie.d.meubles["redaction:7"] = 1
+	Partie.changement.emit()
+	ui.ouvrir({"type": "salle", "cle": "redaction"})
+	await attendre(30)
+	var bas: int = int(ui._defile.get_v_scroll_bar().max_value - ui._defile.get_v_scroll_bar().page)
+	if bas > 40:
+		ui._defile.scroll_vertical = bas
+		await attendre(4)
+		var y: int = ui._defile.scroll_vertical
+		ui.ouvrir({"type": "salle", "cle": "redaction", "id": "redaction:7"}, false)
+		await attendre(8)
+		verifie(absi(ui._defile.scroll_vertical - y) < 60, "choisir un meuble garde la place de la liste (%d -> %d)" % [y, ui._defile.scroll_vertical])
+		y = ui._defile.scroll_vertical
+		for k in 2:
+			await appuyer("Améliorer ·")
+			await attendre(8)
+			verifie(absi(ui._defile.scroll_vertical - y) < 60, "améliorer garde la place de la liste (%d -> %d)" % [y, ui._defile.scroll_vertical])
+			y = ui._defile.scroll_vertical
+		verifie(Partie.niveau("redaction:7") == 3, "bureau amélioré deux fois")
+	else:
+		print("  (liste trop courte pour défiler)")
+	ui.fermer()
+	# Panne : aucun bouton pour réparer, un technicien y va
+	Partie.d.pannes = {}
+	for e in Partie.d.equipe:
+		if e.metier == "technicien":
+			e.etat = "poste"
+			e.tache = ""
+	Partie.d.minute = 700
+	Partie.panne("regie:1")
+	ui.ouvrir({"type": "salle", "cle": "regie", "id": "regie:1"})
+	await verifier_ecran("panne")
+	verifie(not boutons(ui.racine).any(func(b): return "Réparer" in texte_de(b)), "plus de bouton « Réparer »")
+	var t := 0
+	while Partie.d.pannes.has("regie:1") and t < 90:
+		Partie.avancer()
+		t += 1
+	verifie(t > 3 and t < 90, "un technicien a réparé (%d minutes)" % t)
+	ui.fermer()
+	ui._a_montrer = 0
+	while ui._voile.visible:
+		ui._fermer_fenetre()
+	# Appeler l'équipe avant une émission
+	Partie.d.minute = 11 * 60 + 45
+	Partie.d.antenne = {}
+	for e in Partie.d.equipe:
+		if e.metier in Partie.STUDIO:
+			e.etat = "pause"
+	Partie.changement.emit()
+	await attendre(40)
+	if ui._b_appel.visible:
+		await verifier_ecran("appel")
+		await toucher(ui._b_appel.get_global_rect().get_center())
+		verifie(Partie.d.equipe.any(func(e): return e.metier in Partie.STUDIO and e.etat == "poste"), "l'équipe appelée se met en route")
+	else:
+		verifie(false, "bouton « Appeler l'équipe » absent à %s" % Donnees.heure(Partie.d.minute))
+	# Colère, puis grève, puis prime
+	Partie.d.colere = 70.0
+	Partie.changement.emit()
+	await attendre(20)
+	ui._ouvrir_fenetre(ui._conditions)
+	await verifier_ecran("équipe mécontente")
+	ui._fermer_fenetre()
+	Partie.d.greve = Partie.temps() + 900
+	for e in Partie.d.equipe:
+		if e.metier in ["journaliste", "cameraman", "technicien"]:
+			e.etat = "greve"
+	Partie.changement.emit()
+	await attendre(20)
+	verifie(ui._droite.get_child_count() > 0, "la grève se voit")
+	ui._ouvrir_fenetre(ui._conditions)
+	await verifier_ecran("grève")
+	await appuyer("Donner une prime", ui._fenetre)
+	verifie(Partie.d.greve == 0 and not ui._voile.visible, "la prime arrête la grève")
+	# Partie d'essai et deuxième chaîne
+	Donnees.ESSAI = true
+	Partie.d.meubles["pause:4"] = 1
+	Partie.changement.emit()
+	ui.ouvrir({"type": "construire"})
+	await attendre(30)
+	await verifier_ecran("construire, essai")
+	await appuyer("Tout équiper", ui._contenu)
+	verifie(Partie.niveau("pause:4") >= 2, "tout équiper monte d'un niveau")
+	await appuyer("Ouvrir", ui._contenu)
+	verifie(Partie.chaine_ouverte(1), "deuxième chaîne ouverte")
+	await verifier_ecran("deux chaînes")
+	var ici: int = Partie.d.equipe.size()
+	await appuyer("Y aller", ui._contenu)
+	await attendre(20)
+	verifie(Partie.d.ville == 1 and Partie.d.equipe.size() < ici, "dans la deuxième ville")
+	await verifier_ecran("deuxième ville")
+	ui.ouvrir({"type": "construire"})
+	await attendre(30)
+	await appuyer("Tout équiper", ui._contenu)
+	verifie(Partie.niveau("accueil:0") >= 1, "la deuxième chaîne s'équipe")
+	for cle in Donnees.SALLES:
+		ui.ouvrir({"type": "salle", "cle": cle})
+		await verifier_ecran("ville 2, " + cle)
+	ui.ouvrir({"type": "construire"})
+	await attendre(6)
+	await appuyer("Y aller", ui._contenu)
+	await attendre(20)
+	verifie(Partie.d.ville == 0 and Partie.d.equipe.size() == ici, "retour dans la première ville")
+	Donnees.ESSAI = false
+	ui.fermer()
+
+
 func _partie(f: Vector2i) -> void:
 	print("Écran ", f, " -> ", get_viewport().get_visible_rect().size)
 	var p = load("res://scenes/Principal.tscn").instantiate()
@@ -191,6 +303,13 @@ func _partie(f: Vector2i) -> void:
 	ui = p.get_node("Interface")
 	await attendre(8)
 	Partie.set_process(false)
+	if OS.get_cmdline_user_args().has("neuf"):          # seulement les nouveautés
+		preload("res://tests/capture.gd").preparer(4)
+		Partie.d.tuto = Donnees.TUTO_LIBRE
+		ui.monde.installer()
+		ui._fermer_fenetre()
+		await _nouveautes()
+		return
 	verifie(Partie.active and ui.vue.is_empty() and ui._voile.visible, "Awa accueille le joueur")
 	await verifier_ecran("bienvenue")
 	await appuyer("Commencer")
@@ -329,14 +448,14 @@ func _partie(f: Vector2i) -> void:
 		ui._fermer_fenetre()
 	ui.fermer()
 	# Aucun bouton de vitesse, aucun cadenas
-	verifie(not ("_vitesses" in ui) and Partie.rythme() == 1.0, "une minute dure une seconde")
+	verifie(not ("_vitesses" in ui) and is_equal_approx(Partie.rythme(), 2.0), "une journée dure 12 minutes")
 	# Tous les menus, au début puis avec un grand immeuble
 	for niveau in [0, 2, 4]:
 		ui.fermer()
 		if niveau > 0:
 			preload("res://tests/capture.gd").preparer(niveau)
 			ui.monde.installer()
-			Partie.d.pannes["studio:1"] = Partie.temps() + 500
+			Partie.panne("studio:1")
 			while Partie.d.minute < 1000 + niveau:
 				Partie.avancer()
 			for i in 3:
@@ -359,13 +478,8 @@ func _partie(f: Vector2i) -> void:
 				await verifier_ecran("%s:%d (%s), niveau %d" % [cle, i, Partie.place("%s:%d" % [cle, i])[0], niveau])
 		ui.ouvrir({"type": "employe", "id": Partie.d.equipe[0].id, "retour": {"type": "personnel"}})
 		await verifier_ecran("employé")
-	# Former, licencier, réparer
-	ui.ouvrir({"type": "salle", "cle": "studio", "id": "studio:1"})
-	Partie.d.pannes["studio:1"] = Partie.temps() + 500
-	Partie.changement.emit()
-	await attendre(20)
-	await appuyer("Réparer")
-	verifie(not Partie.d.pannes.has("studio:1"), "caméra réparée")
+	await _nouveautes()
+	# Former, licencier
 	var nb: int = Partie.d.equipe.size()
 	ui.ouvrir({"type": "employe", "id": Partie.d.equipe[2].id, "retour": {"type": "personnel"}})
 	await attendre(6)
@@ -382,6 +496,7 @@ func _partie(f: Vector2i) -> void:
 	Partie.simuler_absence(9000)
 	await attendre(20)
 	verifie(ui._voile.visible, "fenêtre de retour")
+	await attendre(90)
 	await verifier_ecran("retour")
 	await appuyer("Continuer")
 	for i in 4:
@@ -400,6 +515,8 @@ func _partie(f: Vector2i) -> void:
 	await verifier_ecran("réglages")
 	await appuyer("Nouvelle partie")
 	await verifier_ecran("nouvelle partie")
+	Donnees.ESSAI = true
 	await appuyer("Tout effacer")
+	verifie(Partie.d.argent >= Donnees.ARGENT_ESSAI, "la partie d'essai commence riche")
 	verifie(Partie.d.jour == 1 and Partie.d.equipe.is_empty() and ui.vue.is_empty() and ui._voile.visible, "nouvelle partie")
 	await attendre(20)

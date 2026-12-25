@@ -12,9 +12,9 @@
 <style>
 :root{color-scheme:dark}
 *{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:#0f1d45;color:#fff;font:700 15px/1.4 Nunito,system-ui,sans-serif;touch-action:none}
+html,body{margin:0;height:var(--h,100%);overflow:hidden;overscroll-behavior:none;background:#0f1d45;color:#fff;font:700 15px/1.4 Nunito,system-ui,sans-serif;touch-action:none}
 canvas{display:block;outline:none;width:100%;height:100%;touch-action:none}
-#accueil{position:fixed;inset:0;overflow:hidden;background:#16296b url(fond.jpg) center/cover;transition:opacity .45s}
+#accueil{position:fixed;inset:0 0 auto;height:var(--h,100%);overflow:hidden;background:#16296b url(fond.jpg) center/cover;transition:opacity .45s}
 #accueil.fini{opacity:0;pointer-events:none}
 #accueil.parti{display:none}
 #accueil::before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 50% 24%,rgba(255,190,92,.30),transparent 48%),linear-gradient(rgba(12,24,66,.30),transparent 30%,transparent 62%,rgba(10,18,50,.55))}
@@ -27,7 +27,7 @@ canvas{display:block;outline:none;width:100%;height:100%;touch-action:none}
 #astuce{margin:0;max-width:34ch;min-height:2.8em;font-size:15px;text-wrap:balance;text-shadow:0 2px 6px rgba(5,10,30,.7);transition:opacity .3s}
 #version{position:absolute;right:14px;top:calc(env(safe-area-inset-top) + 10px);font-weight:900;font-size:13px;opacity:.85}
 #bords{padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
-#pause{position:fixed;inset:0;display:none;place-content:center;justify-items:center;gap:16px;padding:28px;text-align:center;background:rgba(10,18,50,.92);font-size:17px}
+#pause{position:fixed;inset:0 0 auto;height:var(--h,100%);display:none;place-content:center;justify-items:center;gap:16px;padding:28px;text-align:center;background:rgba(10,18,50,.92);font-size:17px}
 #pause.la{display:grid}
 #pause button{font:900 18px Nunito,system-ui,sans-serif;color:#5a2600;background:#ffa31a;border:0;border-bottom:5px solid #e8641c;border-radius:7px;padding:13px 26px;min-height:50px;cursor:pointer}
 #pause button:focus-visible{outline:3px solid #fff;outline-offset:3px}
@@ -41,7 +41,7 @@ canvas{display:block;outline:none;width:100%;height:100%;touch-action:none}
 <div id="accueil">
   <img id="heros" src="heros.webp" alt="Une journaliste montre le journal, un caméraman filme">
   <img id="logo" src="logo.webp" alt="Empire Presse">
-  <div id="version">4.0</div>
+  <div id="version">5.0</div>
   <div id="pied">
     <p id="astuce"></p>
     <div id="barre"><i id="avance"></i></div>
@@ -58,6 +58,18 @@ canvas{display:block;outline:none;width:100%;height:100%;touch-action:none}
 {
   const vrai = window.devicePixelRatio || 1;
   if (vrai > 2) try { Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: () => 2 }); } catch (e) { /* on garde le réglage du téléphone */ }
+}
+// iPhone, jeu posé sur l'écran d'accueil : la page mesure la hauteur de l'écran moins la barre du haut, et laissait une bande vide en bas.
+// Quand il manque juste cette barre, on prend la vraie hauteur de l'écran.
+window.EPH = () => {
+  const h = innerHeight, bords = document.getElementById('bords');
+  if (navigator.standalone !== true || !bords) return h;
+  const haut = parseFloat(getComputedStyle(bords).paddingTop) || 0, ecran = innerWidth > h ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height);
+  return haut > 0 && ecran > h && ecran - h <= haut + 2 ? ecran : h;
+};
+{
+  const mesurer = () => document.documentElement.style.setProperty('--h', EPH() + 'px');
+  addEventListener('resize', mesurer); addEventListener('orientationchange', () => setTimeout(mesurer, 300)); addEventListener('DOMContentLoaded', mesurer); addEventListener('load', mesurer);
 }
 for (const n of ['gesturestart', 'gesturechange', 'contextmenu', 'dblclick']) document.addEventListener(n, e => e.preventDefault(), { passive: false });
 
@@ -127,7 +139,7 @@ window.EP = (() => {
       if (!ouvert) dispatchEvent(new Event('jeu-ouvert'));
       ouvert = true; charger();
     },
-    marges: () => { const b = getComputedStyle(document.getElementById('bords')), h = innerHeight || 1; return (parseFloat(b.paddingTop) || 0) / h + ';' + (parseFloat(b.paddingBottom) || 0) / h; },
+    marges: () => { const b = getComputedStyle(document.getElementById('bords')), h = EPH() || 1, haut = parseFloat(b.paddingTop) || 0; return (haut + (navigator.standalone === true && haut > 0 ? 14 : 0)) / h + ';' + (parseFloat(b.paddingBottom) || 0) / h; },
     musique: oui => { veut = !!oui; charger(); jouer(); },
   };
 })();
@@ -142,7 +154,7 @@ window.EP = (() => {
 
   const ASTUCES = ['Envoie tes reporters chaque jour : un bon journal commence dans la rue.', 'La nuit, les imprimeurs travaillent. Au matin, les camions vendent ton journal en ville.',
     'Un tapis, un tableau, une télévision : le décor rend ton équipe plus heureuse.', 'Accepte les marchés des clients : tes reporters font la mission, tu es payé à leur retour.',
-    'Le quiz attire les familles en fin de journée.', 'Écarte deux doigts pour voir ton équipe de tout près.', 'Un camion de niveau 4 emporte 200 paquets de journaux.'];
+    'Le quiz attire les familles en fin de journée.', 'Une émission en retard ? Touche « Appeler l\'équipe ».', 'Une équipe fatiguée peut faire grève : soigne la salle de pause.', 'Une armoire d\'archives est pleine ? Achètes-en une autre.', 'Écarte deux doigts pour voir ton équipe de tout près.', 'Un camion de niveau 4 emporte 200 paquets de journaux.'];
   let n = Math.floor(Math.random() * ASTUCES.length); astuce.textContent = ASTUCES[n];
   const ronde = setInterval(() => {
     if (document.getElementById('accueil').classList.contains('fini')) return clearInterval(ronde);

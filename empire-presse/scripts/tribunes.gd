@@ -41,11 +41,11 @@ void fragment() {
 	EMISSION = k * lueur * (1.0 - noir);
 	ROUGHNESS = 1.0;
 }"""
-const CACHE := Transform3D(Vector3(0.001, 0, 0), Vector3(0, 0.001, 0), Vector3(0, 0, 0.001), Vector3(0, -5, 0))
 
 var places := {}               # studio -> [{p, a (angle), pris, qui}]
 var mat := {}
 var _foules := {}              # studio -> [hommes, femmes]
+var _a_ranger := {}            # studios dont le public a changé
 
 
 func _init() -> void:
@@ -78,9 +78,11 @@ func relever() -> void:
 			mm.use_custom_data = true
 			mm.mesh = Personnage.assembler(["foule_f" if k else "foule_h"], true)
 			mm.instance_count = l.size()
-			for i in l.size():
-				mm.set_instance_transform(i, CACHE)
+			mm.visible_instance_count = 0
 			_foules[cle][k].multimesh = mm
+			_foules[cle][k].visible = false
+			var z: Rect2 = Donnees.SALLES[cle].zone          # hors de l'écran, tout le public est laissé de côté
+			_foules[cle][k].custom_aabb = AABB(Vector3(z.position.x, 0, z.position.y), Vector3(z.size.x, 4.0, z.size.y))
 		for i in mini(avant.size(), l.size()):
 			prendre(cle, i, avant[i].qui)
 
@@ -100,17 +102,32 @@ func prendre(cle: String, i: int, qui := 0, oui := true) -> void:
 	var q: Dictionary = places[cle][i]
 	q.pris = oui
 	q.qui = qui
+	if not _a_ranger.has(cle):
+		_a_ranger[cle] = true
+		_ranger.call_deferred(cle)
+
+
+## Seuls les sièges occupés sont dessinés.
+func _ranger(cle: String) -> void:
+	_a_ranger.erase(cle)
+	var n := [0, 0]
+	for i in places[cle].size():
+		var q: Dictionary = places[cle][i]
+		if q.pris:
+			var k := 1 if q.qui % 2 == 0 else 0
+			_habiller(_foules[cle][k].multimesh, n[k], q, i)
+			n[k] += 1
 	for k in 2:
-		_foules[cle][k].multimesh.set_instance_transform(i, CACHE)
-	if not oui:
-		return
-	var look := qui * 37 + 5                  # la même tenue que dans Public
-	var femme := qui % 2 == 0
-	var mm: MultiMesh = _foules[cle][1 if femme else 0].multimesh
+		_foules[cle][k].multimesh.visible_instance_count = n[k]
+		_foules[cle][k].visible = n[k] > 0
+
+
+func _habiller(mm: MultiMesh, j: int, q: Dictionary, i: int) -> void:
+	var look: int = q.qui * 37 + 5                  # la même tenue que dans Public
 	var peau := Color(Personnage.PEAUX[look % Personnage.PEAUX.size()])
-	mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, q.a).scaled(Vector3.ONE * Monde.K * (0.97 + 0.015 * (look % 5))), q.p))
-	mm.set_instance_color(i, Color(Personnage.TISSUS[int(look / 7.0) % Personnage.TISSUS.size()]))
-	mm.set_instance_custom_data(i, Color(clampf((peau.r - 0.22) / 0.52, 0.0, 1.0), float(int(look / 4.0) % 7) / 6.0, fmod(look * 0.137 + i * 0.29, 1.0), float(int(look / 3.0) % 6) / 5.0))
+	mm.set_instance_transform(j, Transform3D(Basis(Vector3.UP, q.a).scaled(Vector3.ONE * Monde.K * (0.97 + 0.015 * (look % 5))), q.p))
+	mm.set_instance_color(j, Color(Personnage.TISSUS[int(look / 7.0) % Personnage.TISSUS.size()]))
+	mm.set_instance_custom_data(j, Color(clampf((peau.r - 0.22) / 0.52, 0.0, 1.0), float(int(look / 4.0) % 7) / 6.0, fmod(look * 0.137 + i * 0.29, 1.0), float(int(look / 3.0) % 6) / 5.0))
 
 
 func vider() -> void:

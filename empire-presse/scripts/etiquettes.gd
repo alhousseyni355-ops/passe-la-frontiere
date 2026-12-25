@@ -54,6 +54,9 @@ func _draw() -> void:
 		var n := int(clampf(15 * ech, 10, 18))
 		if etat == "direct":
 			_pastille(q, "EN DIRECT", n, Color("e0243a") if fmod(t, 1.0) < 0.65 else Color("8f1524"), Color.WHITE)
+		elif etat == "attente" and Partie.d.antenne.get("retard", 0) <= Donnees.PREPARATION.tolere:
+			var m: String = Partie.d.antenne.get("motif", "")
+			_pastille(q, m.left(1).to_upper() + m.substr(1), n, Color(0.07, 0.12, 0.24, 0.82), Color.WHITE)
 		elif etat == "attente":
 			_pastille(q, "EN RETARD : %s" % Partie.d.antenne.get("motif", ""), n, Color("d9622f") if fmod(t, 1.0) < 0.65 else Color("9c3f16"), Color.WHITE)
 		elif pp < 0.06:

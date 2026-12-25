@@ -3,7 +3,7 @@ extends Node3D
 ## Ceux qui viennent de la ville : les clients de l'accueil, les spectateurs des tribunes, les invités des débats et des quiz,
 ## et les personnalités de l'interview. Tout le monde passe par l'accueil ; quand une émission commence, plus personne n'entre.
 
-const NOMBRE := 44                 # personnes qui marchent en même temps (celles qui sont assises dans les tribunes ne comptent pas)
+const NOMBRE := 56                 # personnes qui marchent en même temps (celles qui sont assises dans les tribunes ne comptent pas)
 const CLIENTS := 9
 const ARRIVEE := 150               # minutes avant l'émission : les premiers spectateurs entrent à l'accueil
 const PORTES := 105                # minutes avant l'émission : on les fait entrer dans le studio
@@ -163,11 +163,11 @@ func _attendre_encore(v: Personnage) -> void:
 ## Qui manque encore dans ce studio, du côté du public ? "" si l'on peut commencer.
 func manque(cle: String, retard: int) -> String:
 	for q in politiques:
-		if cle == "studio" and q.h == Partie.d.minute - retard and q.etape < 4 and retard < 14:
+		if cle == "studio" and q.h == Partie.d.minute - retard and q.etape in [2, 3] and retard < 7:
 			return "l'invité arrive"
 	for v in gens:
 		if v.role.get("salle", "") == cle and v.occupe():
-			if v.etat == "invite" and retard < 12:
+			if v.etat == "invite" and retard < 8:
 				return "les invités s'installent"
 			if v.etat == "vers" and retard < 5 and Batiment.salle_en(v.position.x, v.position.z) == cle:
 				return "le public s'installe"          # les derniers entrés rejoignent leur siège ; les autres resteront dehors
@@ -195,7 +195,7 @@ func finit(cle: String) -> void:
 	var suite: bool = not p.is_empty() and p.debut - Partie.d.minute < 65 and Partie.d.greve == 0
 	_partants[cle] = int(tribunes.assis(cle) * (0.2 if suite else 1.0))
 	for v in gens:
-		if v.role.get("salle", "") == cle and v.etat in ["invite", "vers", "public"]:
+		if v.role.get("salle", "") == cle and v.etat in ["invite", "vers", "public"] and v.role.get("pour", 0) <= Partie.d.minute:
 			partir(v)
 
 
@@ -228,38 +228,43 @@ func _studio(cle: String, delta: float) -> void:
 		_partants[cle] = 0
 		return
 	_cadence[cle] = 0.34
-	var p := Partie.a_venir(cle, Partie.d.minute)
-	if p.is_empty() or Partie.en_direct() == cle or Partie.d.greve > 0:
+	var direct := Partie.en_direct() == cle
+	var p := Partie.a_venir(cle, Partie.d.antenne.fin if direct else Partie.d.minute)      # pendant le direct, ceux de l'émission suivante attendent à l'accueil
+	if p.is_empty() or Partie.d.greve > 0:
 		return
 	var avant: int = p.debut - Partie.d.minute
-	if avant > ARRIVEE or avant < -30:
+	var loin: int = maxi(0, Partie.avance(cle) - 41)          # un studio loin de l'entrée : on part plus tôt
+	if avant > ARRIVEE + loin or avant < -30:
 		return
 	var invites := _tables(cle).size()
-	if avant <= PORTES:                        # les portes sont ouvertes : un par un, ils quittent l'accueil
+	if avant <= PORTES + loin and not direct:                        # les portes sont ouvertes : un par un, ils quittent l'accueil
 		for v in gens:
 			if v.etat == "public" and v.role.salle == cle and not _file.values().has(v):
 				if _entrer(v, cle):
 					return
 	if avant < 34:                              # trop tard pour arriver à temps depuis le métro
 		return
-	var venus := _compter(cle, ["invite"])
+	var venus := gens.filter(func(v): return v.etat == "invite" and v.role.get("salle", "") == cle and v.role.get("pour", 0) == p.debut).size()
 	if venus < invites and avant <= ARRIVEE - 12:         # d'abord ceux qui passent sur le plateau
 		var v := _libre()
 		if v:
 			_attendre(v, cle)
 			v.role.rang = venus
+			v.role.pour = p.debut
 			v.etat = "invite"
 		return
-	if tribunes.assis(cle) + _compter(cle, ["public", "vers"]) < _cible(cle):
+	var assis := int(tribunes.assis(cle) * 0.2) if direct else tribunes.assis(cle)      # après le direct, un sur cinq reste
+	if assis + _compter(cle, ["public", "vers"]) < (mini(14, _cible(cle)) if direct else _cible(cle)):
 		var v := _libre()
 		if v and gens.filter(func(x): return x.etat == "dehors").size() > CLIENTS:
-			if avant <= 70:                # il passe par l'accueil sans s'arrêter
+			if avant <= 70 and not direct:                # il passe par l'accueil sans s'arrêter
 				v.position = monde.sortie_metro()
 				v.role = {"salle": cle}
 				if not _entrer(v, cle):
 					v.role = {}
 			else:
 				_attendre(v, cle)
+				v.role.pour = p.debut
 
 
 ## Il quitte l'accueil pour son siège dans la tribune.
@@ -332,7 +337,7 @@ func _creer_invite(i: Dictionary) -> Personnage:
 func _personnalites(delta: float) -> void:
 	var i: Dictionary = Partie.d.invite
 	var m: int = Partie.d.minute
-	if i.has("h") and i.h > m and i.h - m <= ARRIVEE and not politiques.any(func(q): return q.h == i.h):
+	if i.has("h") and i.h > m and i.h - m <= ARRIVEE + 40 and not politiques.any(func(q): return q.h == i.h):
 		var p := _creer_invite(i)
 		p.position = monde.sortie_metro()
 		politiques.append({"p": p, "h": i.h, "etape": 0, "reste": 2.5, "nom": i.nom})
@@ -351,14 +356,16 @@ func _personnalites(delta: float) -> void:
 			q.etape = 5
 		match q.etape:
 			0:                                  # accueilli, il passe au maquillage
-				if q.reste <= 0.0:
+				if q.reste <= 0.0 and q.h - m < Partie.avance("studio") + 28:      # pressé : il va droit au studio
+					q.etape = 2
+				elif q.reste <= 0.0:
 					q.etape = 1
 					q.reste = 6.0
 					var s := monde.siege(p, ["coiffeuse"])
 					if not s.is_empty():
 						p.aller(s)
 			1:
-				if q.reste <= 0.0 or q.h - m < 22:
+				if q.reste <= 0.0 or q.h - m < Partie.avance("studio"):
 					q.etape = 2
 			2:                                  # le journal d'avant n'est pas fini : il attend devant la porte fermée
 				var s := monde.sieges_de("studio", ["salon"])
@@ -368,6 +375,11 @@ func _personnalites(delta: float) -> void:
 					p.aller(s[0])
 				elif s.is_empty():
 					q.etape = 5
+				elif not q.get("porte", false):
+					q.porte = true
+					var d: Array = Donnees.SALLES.studio.porte
+					monde.liberer(p)
+					p.aller({"p": Vector3(d[0] - 2.0, 0, d[1] + 0.75), "regard": 0.0, "clip": "debout"})
 			3:
 				q.etape = 4
 			4:

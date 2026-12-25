@@ -20,7 +20,7 @@ const DOUX := Color("56607a")
 const TRAIT := Color("d5dcea")
 const ONGLETS := [["construire", "Construire"], ["personnel", "Recruter"], ["programmes", "Programmes"], ["finances", "Finances"], ["stats", "Objectifs"]]
 const ICONE_ONGLET := {"construire": "construire", "personnel": "equipe", "programmes": "editions", "finances": "argent", "stats": "etoile"}
-const COULEUR_SALLE := {"accueil": "e9a800", "redaction": "2563c9", "studio": "d7263d", "emissions": "7340a8", "quiz": "0f8f94", "parking": "5a6377", "pause": "e0641c", "montage": "7b4fa3", "regie": "16809c", "reunion": "8a5a34", "technique": "2f6f9c", "stockage": "3f8f5a", "archives": "0f8a5f", "imprimerie": "a23b72"}
+const COULEUR_SALLE := {"accueil": "e9a800", "redaction": "2563c9", "studio": "d7263d", "emissions": "7340a8", "quiz": "0f8f94", "loges": "c04a78", "parking": "5a6377", "pause": "e0641c", "montage": "7b4fa3", "regie": "16809c", "reunion": "8a5a34", "technique": "2f6f9c", "stockage": "3f8f5a", "archives": "0f8a5f", "imprimerie": "a23b72"}
 const RECETTES := {"Publicité": "Plus il y a de public, plus elle rapporte.", "Petites annonces": "Payées par les visiteurs, à l'accueil.", "Distributeurs": "Boissons et biscuits vendus.", "Site et abonnés": "Selon le nombre d'abonnés.",
 	"Journal papier": "Vendu en ville par tes camions.", "Sponsors": "Versé à chaque journal télévisé.", "Marchés": "Missions faites par tes reporters.", "Missions": "Récompenses.", "Aide à la presse": "Pour t'aider quand la caisse est vide."}
 const DEPENSES := {"Salaires": "Payés un peu à chaque heure.", "Électricité": "Selon le matériel installé.", "Internet": "Liaison et site.", "Entretien": "Selon le nombre de meubles.", "Production": "Émissions, sujets, invités.", "Matériel": "Ce que tu as débloqué ou amélioré.",
@@ -28,7 +28,7 @@ const DEPENSES := {"Salaires": "Payés un peu à chaque heure.", "Électricité"
 const LIEU := {"studio": "le studio TV", "redaction": "la rédaction"}                                  # pour les phrases du guide
 const OBJET := {"plateau": "la table du journal", "camera": "la caméra", "bureau_r": "le bureau de reporter"}
 const MUSIQUE := "res://assets/musique/sahel.mp3"
-const AWA := {"look": 4, "femme": true, "metier": "commercial"}      # la guide
+const AWA := {"look": 2, "femme": true, "metier": "commercial"}      # la guide
 
 var normal: Font
 var gras: Font
@@ -1035,7 +1035,7 @@ func _alleger(delta: float) -> void:
 	_mesure = 0.0
 	_images = 0
 	_lent = _lent + 1 if vitesse < 22.0 else 0
-	if _lent < 2 or _allege > 1:
+	if _lent < 2 or _allege > 1 or Engine.max_fps < 30:
 		return
 	_lent = 0
 	_allege += 1
@@ -1054,7 +1054,8 @@ func _process(delta: float) -> void:
 	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or camera.en_mouvement():
 		_vif = 1.2
 	_vif -= delta
-	Engine.max_fps = 60 if _vif > 0.0 else 30
+	# Personne n'a touché l'écran depuis 40 secondes : 24 images, comme au cinéma. En économie de batterie : 20.
+	Engine.max_fps = 60 if _vif > 0.0 else (20 if eco else (24 if _vif < -40.0 else 30))
 	if delta < 0.5:
 		_alleger(delta)
 	if _tard > 0.0:
@@ -1113,7 +1114,7 @@ func _actualiser() -> void:
 	var d: Dictionary = Partie.d
 	if d.is_empty():
 		return
-	_argent.text = Donnees.francs(d.argent)
+	_argent.text = Donnees.francs(d.argent) if d.argent < 1e9 else "%s,%02d M F" % [Donnees.nombre(floorf(d.argent / 1e6)), int(d.argent / 1e4) % 100]
 	_argent.add_theme_color_override("font_color", Color.WHITE if d.argent >= 0 else Color("ff9aa5"))
 	var n := Partie.net_du_jour()
 	var c := Color("6fe39a") if n > 0 else (Color("ffb0a0") if n < 0 else Color("b9c8e6"))
@@ -1562,7 +1563,7 @@ func _gain_salle(cle: String) -> String:
 		"parking": return "Camions : jusqu'à %s journaux par jour" % Donnees.nombre(Partie.charge_camions())
 		"technique": return "Antenne captée par %s personnes" % Donnees.nombre(Partie.portee())
 		"pause": return "Moral de l'équipe : %d / 100" % roundi(Partie.moral())
-		"montage": return "%s · reportages montés : +%d %%" % [_nb(Partie.d.cassettes.filter(func(c): return c.ou == "regie").size(), "cassette à monter"), roundi(minf(24.0, s.montage * 0.13))]
+		"montage": return "%s · reportages : +%d %%" % [_nb(Partie.d.cassettes.filter(func(c): return c.ou == "regie").size(), "cassette à monter"), roundi(minf(24.0, s.montage * 0.13))]
 		"regie": return "Note du studio %d / 100" % roundi(Partie.note_studio() * 100)
 		"reunion": return "Prix des publicités : +%d %%" % roundi(s.pub)
 		"archives": return "%d cassettes rangées · %s abonnés · %s / h" % [Partie.cassettes_rangees(), Donnees.nombre(Partie.d.abonnes), Donnees.francs(Partie.recette_web())]
@@ -1765,7 +1766,7 @@ func _fiche(id: String) -> void:
 		hp.add_child(_texte("+1", 15, VERT_TXT, gras))
 		v.add_child(hp)
 	elif n == 0 or n == 4:
-		v.add_child(_coupe(m.texte, 14, DOUX, normal))
+		v.add_child(_texte(m.texte, 14, DOUX, normal, true))
 	if Partie.place(id)[0] == "etagere" and n > 0:          # l'armoire se remplit cassette après cassette
 		var ha := _ligne(8)
 		var la := _texte("", 15, ENCRE, gras)
@@ -1892,7 +1893,7 @@ func _personnel() -> void:
 		var c := _ajoute_carte(_contenu, CARTE, TRAIT, 8, 10)
 		var h := _ligne(11)
 		c.add_child(h)
-		h.add_child(portraits.cadre({"look": {"journaliste": 3, "cameraman": 12, "reporter": 8}[m], "femme": m == "journaliste", "metier": m}, 78, Color({"journaliste": "cfe0ff", "cameraman": "ffe2c7", "reporter": "cdeedd"}[m])))
+		h.add_child(portraits.cadre({"look": {"journaliste": 24, "cameraman": 12, "reporter": 8}[m], "femme": m == "journaliste", "metier": m}, 78, Color({"journaliste": "cfe0ff", "cameraman": "ffe2c7", "reporter": "cdeedd"}[m])))
 		var v := _colonne(1)
 		v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		h.add_child(v)
@@ -2068,7 +2069,7 @@ func _ligne_employe(e: Dictionary) -> Button:
 	var j := _jauge(e.energie, VERT, 6)
 	w.add_child(j)
 	var maj := func():
-		et.text = "%s · %s" % [Donnees.METIERS[e.metier].nom, _etat(e).to_lower()]
+		et.text = _etat(e) if e.etat == "repare" else "%s · %s" % [Donnees.METIERS[e.metier].nom.replace("Présentateur m", "M"), _etat(e).to_lower()]
 		j.value = e.energie
 	maj.call()
 	_vivants.append(maj)
@@ -2272,7 +2273,7 @@ func _programmes() -> void:
 	if not d.invite.is_empty():
 		var hi := _ligne()
 		hi.add_child(_tuile("invite", Color("a23b9a"), 32))
-		hi.add_child(_texte("%s vient au journal de %s" % [d.invite.nom, Donnees.heure(d.invite.h)], 15, ENCRE, gras, true))
+		hi.add_child(_texte("%s vient au journal de %s" % [d.invite.nom, Donnees.heure_dite(d.invite.h)], 15, ENCRE, gras, true))
 		c.add_child(hi)
 	# La grille
 	_section("La grille du jour")
@@ -2395,7 +2396,7 @@ func _choisir(k: int) -> void:
 		h.add_child(v)
 		v.add_child(_coupe(i.nom, 18, ENCRE, titre))
 		if peut:
-			v.add_child(_coupe(i.texte, 14, DOUX, normal))
+			v.add_child(_texte(i.texte, 14, DOUX, normal, true))
 			var note := Partie.note_emission(cle, k)
 			v.add_child(_coupe("%s personnes" % Donnees.nombre(snappedf(Partie.audience_prevue(note, m + 20), 100)), 14, VERT_TXT, gras))
 		else:

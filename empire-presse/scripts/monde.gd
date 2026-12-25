@@ -92,7 +92,7 @@ func _ready() -> void:
 	_pieds.instance_count = OMBRES_MAX
 	for i in OMBRES_MAX:
 		_pieds.set_instance_color(i, Color.WHITE)
-		_pieds.set_instance_transform(i, Tribunes.CACHE)
+		_pieds.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.001), Vector3(0, -5, 0)))
 	o.multimesh = _pieds
 	o.material_override = Maquette.matiere(Effets.CODE_OMBRE)
 	o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -647,7 +647,7 @@ func _pret(cle: String) -> String:
 		if e.poste.begins_with(cle + ":") and e.etat == "poste" and gens.has(e.id) and (gens[e.id].occupe() or gens[e.id].dehors):
 			return "le présentateur s'installe" if e.metier == "journaliste" else ("la météo s'installe" if e.metier == "meteo" else "le caméraman s'installe")
 	var retard: int = Partie.d.antenne.get("retard", 0)
-	if retard < 20:                     # quelqu'un travaille encore dans le studio : on ferme la porte après lui
+	if retard < 6:                      # quelqu'un travaille encore dans le studio : on ferme la porte après lui
 		for id in gens:
 			var e: Dictionary = gens[id].infos
 			if e.etat in ["cassette", "repare", "entretien", "menage"] and Batiment.salle_en(gens[id].position.x, gens[id].position.z) == cle:
@@ -927,10 +927,10 @@ func montrer_places(cle: String, id: String) -> void:
 			_fantomes[q] = Objets.poser(objet(q, 1), self, _mat_choisi if q == id else _mat_fantome, l[0], l[1], false, K)
 	if id != "":            # un cadre lumineux au sol autour de la place choisie
 		var m := Maquette.new()
-		var r: Rect2 = emprise(id)[0]
-		for k in emprise(id):
-			r = r.merge(k)
-		r = r.grow(0.32)
+		var l := emprise(id)
+		var r: Rect2 = l[0].grow(0.32) if l.size() > 0 else Donnees.SALLES[cle].zone.grow(-0.5)      # un décor accroché aux murs : toute la salle
+		for k in l:
+			r = r.merge(k.grow(0.32))
 		var y: float = lieu(id)[0].y + 0.03
 		for c in [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]:
 			var s := Vector2(1 if c.x == r.position.x else -1, 1 if c.y == r.position.y else -1)
@@ -956,7 +956,7 @@ func _apparition(id: String) -> void:
 	mat.set_shader_parameter("blanc", 1.0)
 	o.material_override = mat
 	o.scale = Vector3.ONE * K * (0.55 if g not in ["deco", "tapis"] else 1.0)
-	var t := create_tween()
+	var t := o.create_tween()          # lié à l'objet : s'il est remplacé entre-temps, l'animation s'arrête avec lui
 	t.tween_property(o, "scale", Vector3.ONE * K * (1.12 if g not in ["deco", "tapis"] else 1.0), 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	t.tween_property(o, "scale", Vector3.ONE * K, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	t.parallel().tween_method(func(v): mat.set_shader_parameter("blanc", v), 1.0, 0.0, 0.5)
