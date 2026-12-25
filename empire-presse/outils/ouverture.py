@@ -224,7 +224,7 @@ def main(m, P, cote=1, poing=True):
 
 # ------------------------------------------------------------ les deux héros
 def journaliste():
-    bleu = mat("veste", "1d4fd8", .62); fonce = mat("revers", "163ca8", .6); blanc = mat("chemise", "f7f7fb", .6); orange = mat("bandeau", "ff8a1f", .55); dor = mat("or", "f6b53c", .22, 1.)
+    bleu = mat("veste", "1d4fd8", .62); fonce = mat("revers", "163ca8", .6); blanc = mat("chemise", "f7f7fb", .6); dor = mat("or", "f6b53c", .22, 1.)
     T = groupe(0, -.02, .02, 4, 7, 16, 1.16, pere=BASE[0])
     P = tete("b06a42", "c4252f", "4a2414", True, .30, (.10, .02), -.01)
     noir = mat("cheveux", "1b1110", .55, coat=.15)
@@ -237,11 +237,11 @@ def journaliste():
         x, y, z = v.co.x * .985, v.co.y * .98 + .16, v.co.z * 1.08 + .16
         return y < .10 and z < .74 - .55 * x * x - max(0, y + .2) * .3 or z < -.35 and y < .35
     bmesh.ops.delete(bm, geom=[v for v in bm.verts if visage(v)], context="VERTS"); bm.to_mesh(o.data); bm.free()
-    # bandeau en pagne, puis deux gros chignons bouclés
-    tube([(math.sin(a) * .845, -math.cos(a) * .86 + .13, .70 + .10 * math.cos(a)) for a in [i * math.pi / 8 for i in range(16)]], .115, orange, True)
+    # la racine des cheveux, puis deux gros chignons bouclés
+    for i in range(26):
+        a = i * math.pi / 13; boucles((math.sin(a) * .80, -math.cos(a) * .79 + .13, .80 + .12 * math.cos(a)), (.20, .19, .185), noir, None, .13, 9, 20 + i)
+    boucles((0, .10, .98), (.74, .74, .30), noir, None, .06, 8, 3)
     boucles((-.52, .20, 1.28), (.60, .60, .58), noir, None, .10, 6.5, 5); boucles((.58, .24, 1.26), (.58, .60, .56), noir, None, .10, 6.5, 9)
-    boule((.10, -.80, .98), (.16, .10, .13), orange); 
-    for s in (-1, 1): boule((.10 + s * .23, -.76, 1.05 + .03 * s), (.20, .07, .13), orange, (0, s * 24, 0))
     for s in (-1, 1): tube([(s * .955 + math.sin(a) * .05, .0 - .02, -.43 + math.cos(a) * .15) for a in [i * math.pi / 4 for i in range(8)]], .026, dor, True); boule((s * .95, -.01, -.27), .04, dor)
     # le corps
     groupe(0, 0, 0, 0, 0, 10, pere=BASE[0])

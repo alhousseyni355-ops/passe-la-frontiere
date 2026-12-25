@@ -173,7 +173,7 @@ func construire() -> void:
 	m.boite(Vector3(8.0, RUE + 1.0, 46.6), Vector3(4.2, 1.5, 0.36), Color("1f3a6d"), 0.0, 0.9)
 	m.boite(Vector3(8.0, RUE + 1.83, 46.6), Vector3(4.3, 0.16, 0.44), Color("ff7a1a"), 0.0, 1.0)
 	obstacles.append(Rect2(5.7, 46.1, 4.6, 1.0))
-	for q in [["EMPIRE PRESSE", 130, Color.WHITE, 1.16], ["TÉLÉ · JOURNAL · WEB", 62, Color("ffb067"), 0.62]]:
+	for q in [["EMPIRE PRESSE", 91, Color.WHITE, 1.14], ["TÉLÉ · JOURNAL · WEB", 54, Color("ffb067"), 0.64]]:
 		var l := texte(q[0], q[1], q[2], 0.0056)
 		l.position = Vector3(8.0, RUE + q[3], 46.79)
 		add_child(l)
